@@ -3544,9 +3544,12 @@ function getSubscriptionCycleUsage(sub){
 
 function renderSubscriptionsList(){
   const listEl = document.getElementById('subscriptions-list');
-  if (!subscriptionsData.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinantes registados.</p>'; return; }
   const today = toLocalDateStr(new Date());
-  listEl.innerHTML = subscriptionsData.map(sub => {
+  // A lista mostra apenas assinaturas ainda dentro do prazo. As encerradas/removidas
+  // permanecem na base de dados quando têm marcações associadas, para preservar o histórico.
+  const visibleSubscriptions = subscriptionsData.filter(sub => sub.end_date && sub.end_date >= today);
+  if (!visibleSubscriptions.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinaturas ativas ou dentro do prazo.</p>'; return; }
+  listEl.innerHTML = visibleSubscriptions.map(sub => {
     const { used, total, remaining } = getSubscriptionCycleUsage(sub);
     const dateActive = sub.start_date <= today && sub.end_date >= today;
     const isActive = dateActive && remaining > 0;
