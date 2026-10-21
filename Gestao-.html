@@ -2267,20 +2267,33 @@ function workingWindowForBarber(barberId, dateStr){
   return { startMin, endMin };
 }
 
+const barberAvailabilityRefreshCache = new Map();
+const barberAvailabilityRefreshInflight = new Map();
 async function refreshBarberAvailability(barberId, dateStr){
   const dow = new Date(dateStr + 'T00:00:00').getDay();
-  const [shiftRes, hoursRes] = await Promise.all([
-    sb.from('barber_shifts').select('barber_id,day_of_week,start_time,end_time,is_off').eq('barber_id', barberId).eq('day_of_week', dow).maybeSingle(),
-    sb.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('day_of_week', dow).maybeSingle()
-  ]);
-  if (shiftRes.error) throw shiftRes.error;
-  if (hoursRes.error) throw hoursRes.error;
-  barberShifts = barberShifts.filter(row => !(String(row.barber_id) === String(barberId) && row.day_of_week === dow));
-  if (shiftRes.data) barberShifts.push(shiftRes.data);
-  businessHours = businessHours.filter(row => row.day_of_week !== dow);
-  if (hoursRes.data) businessHours.push(hoursRes.data);
-  writeDashboardCoreCache();
-  return workingWindowForBarber(barberId, dateStr);
+  const cacheKey = `${barberId}|${dateStr}`;
+  const cached = barberAvailabilityRefreshCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 45000) return cached.windowInfo;
+  if (barberAvailabilityRefreshInflight.has(cacheKey)) return barberAvailabilityRefreshInflight.get(cacheKey);
+  const refreshPromise = (async () => {
+    const [shiftRes, hoursRes] = await Promise.all([
+      sb.from('barber_shifts').select('barber_id,day_of_week,start_time,end_time,is_off').eq('barber_id', barberId).eq('day_of_week', dow).maybeSingle(),
+      sb.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('day_of_week', dow).maybeSingle()
+    ]);
+    if (shiftRes.error) throw shiftRes.error;
+    if (hoursRes.error) throw hoursRes.error;
+    barberShifts = barberShifts.filter(row => !(String(row.barber_id) === String(barberId) && row.day_of_week === dow));
+    if (shiftRes.data) barberShifts.push(shiftRes.data);
+    businessHours = businessHours.filter(row => row.day_of_week !== dow);
+    if (hoursRes.data) businessHours.push(hoursRes.data);
+    writeDashboardCoreCache();
+    const windowInfo = workingWindowForBarber(barberId, dateStr);
+    barberAvailabilityRefreshCache.set(cacheKey, { windowInfo, at: Date.now() });
+    return windowInfo;
+  })();
+  barberAvailabilityRefreshInflight.set(cacheKey, refreshPromise);
+  try { return await refreshPromise; }
+  finally { barberAvailabilityRefreshInflight.delete(cacheKey); }
 }
 
 async function renderManualSlots(preferredMinutes){
@@ -3204,8 +3217,9 @@ async function submitManualAppointment(){
     toggleManualForm();
     const agendaDate = document.getElementById('agenda-date').value;
     invalidateAgendaCache(agendaDate);
-    await loadAgenda(agendaDate, 0, true);
     showToast('Marcação criada com sucesso.');
+    // A confirmação da marcação não fica à espera do recarregamento visual da agenda.
+    void loadAgenda(agendaDate, 0, true).catch(err => console.error('Erro ao atualizar a agenda após a marcação:', err));
   } catch (err) {
     console.error(err);
     const raw = String(err?.message || '');
@@ -3542,13 +3556,28 @@ function getSubscriptionCycleUsage(sub){
 }
 
 
+// Apenas IDs removidos manualmente ficam ocultos; a data de validade não filtra a lista.
+function getManuallyHiddenSubscriptionIds(){
+  try {
+    const ids = JSON.parse(localStorage.getItem('classicHouseRemovedSubscriptionIds') || '[]');
+    return new Set(Array.isArray(ids) ? ids.map(String) : []);
+  } catch (_) { return new Set(); }
+}
+
+function hideSubscriptionFromList(subscriptionId){
+  try {
+    const ids = getManuallyHiddenSubscriptionIds();
+    ids.add(String(subscriptionId));
+    localStorage.setItem('classicHouseRemovedSubscriptionIds', JSON.stringify([...ids]));
+  } catch (err) { console.warn('Não foi possível guardar a lista de assinaturas removidas neste dispositivo.', err); }
+}
+
 function renderSubscriptionsList(){
   const listEl = document.getElementById('subscriptions-list');
-  const today = toLocalDateStr(new Date());
-  // A lista mostra apenas assinaturas ainda dentro do prazo. As encerradas/removidas
-  // permanecem na base de dados quando têm marcações associadas, para preservar o histórico.
-  const visibleSubscriptions = subscriptionsData.filter(sub => sub.end_date && sub.end_date >= today);
-  if (!visibleSubscriptions.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinaturas ativas ou dentro do prazo.</p>'; return; }
+  // Assinaturas expiradas continuam visíveis. Só saem da lista as removidas manualmente.
+  const manuallyHiddenIds = getManuallyHiddenSubscriptionIds();
+  const visibleSubscriptions = subscriptionsData.filter(sub => !manuallyHiddenIds.has(String(sub.id)));
+  if (!visibleSubscriptions.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinaturas na lista. As assinaturas expiradas continuam visíveis até serem removidas manualmente.</p>'; return; }
   listEl.innerHTML = visibleSubscriptions.map(sub => {
     const { used, total, remaining } = getSubscriptionCycleUsage(sub);
     const dateActive = sub.start_date <= today && sub.end_date >= today;
@@ -3712,10 +3741,13 @@ async function deleteSubscription(subscriptionId){
       const { error: closeError } = await sb.from('subscriptions')
         .update({ end_date: toLocalDateStr(yesterday) })
         .eq('id', subscriptionId);
-      if (closeError) { console.error(closeError); showToast('Erro ao apagar a assinatura.', 'err'); return; }
+      if (closeError) { console.error(closeError); showToast('Erro ao remover a assinatura da lista.', 'err'); return; }
+      // A base de dados preserva a assinatura para manter as marcações antigas;
+      // a remoção manual esconde-a da lista neste navegador.
+      hideSubscriptionFromList(subscriptionId);
       subscriptionsLoadedAt = 0;
       await loadSubscriptions(true);
-      showToast('Esta assinatura tem marcações associadas e não pode ser apagada — foi encerrada e passa a aparecer como inativa.');
+      showToast('Assinatura removida da lista. O histórico de marcações foi preservado.');
       return;
     }
     showToast('Erro ao apagar a assinatura.', 'err');
@@ -4188,11 +4220,13 @@ async function submitQuickPayment(){
       paid_at: new Date().toISOString()
     });
     if(error) throw error;
-    await Promise.allSettled([loadOverview(true)]);
     closeQuickPayment();
     switchTab('relatorios');
-    await loadReport('hoje');
-    showToast('Pagamento registado e adicionado ao relatório.');
+    showToast('Pagamento registado com sucesso. A atualizar o relatório…');
+    // Não bloquear o registo pelo carregamento de cartões e relatório; atualizar em segundo plano.
+    void Promise.allSettled([loadOverview(true), loadReport('hoje')]).then(() => {
+      if (activeTab === 'relatorios') showToast('Relatório atualizado.');
+    });
   } catch(err) {
     console.error(err);
     msgEl.innerHTML = `<div class="msg err">${escapeHtml(err?.message || 'Erro ao registar o pagamento.')}</div>`;
