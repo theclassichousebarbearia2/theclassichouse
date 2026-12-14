@@ -1058,6 +1058,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
   <h3>Menu</h3>
   <button class="mobile-nav-link active" data-tab="overview" onclick="switchTab('overview')">Comando</button>
   <button class="mobile-nav-link" data-tab="agenda" onclick="switchTab('agenda')">Planeamento</button>
+  <button class="mobile-nav-link" data-tab="datas" onclick="switchTab('datas')">Datas e encerramentos</button>
   <button class="mobile-nav-link" data-tab="relatorios" onclick="switchTab('relatorios')">Receita</button>
   <button class="mobile-nav-link" data-tab="clientes" onclick="switchTab('clientes')">Relações e clientes</button>
   <button class="mobile-nav-link" data-tab="assinantes" onclick="switchTab('assinantes')">Planos e assinaturas</button>
@@ -1123,10 +1124,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
   </div>
 
   <div id="dashboard-view" class="hidden">
-    <div class="close-date-panel hidden" id="close-date-panel">
-      <!-- Renderizado via JS -->
-    </div>
-    <div class="hidden" id="restricted-dates-panel"></div>
 
     <header class="mobile-app-header">
       <div class="mobile-app-brand">
@@ -1154,6 +1151,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
       </div>
       <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">Comando</button>
       <button class="tab-btn" data-tab="agenda" onclick="switchTab('agenda')">Planeamento</button>
+      <button class="tab-btn" data-tab="datas" onclick="switchTab('datas')">Datas especiais</button>
       <button class="tab-btn" data-tab="relatorios" onclick="switchTab('relatorios')">Receita</button>
       <button class="tab-btn" data-tab="clientes" onclick="switchTab('clientes')">Relações</button>
       <button class="tab-btn" data-tab="assinantes" onclick="switchTab('assinantes')">Planos</button>
@@ -1197,10 +1195,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
         <article class="cc-kpi"><span>Assinantes ativos</span><strong id="overview-subscribers">—</strong><small id="overview-clients-note">Base de clientes</small></article>
       </div>
 
-      <div style="margin-top:8px;">
-        <button class="btn btn-ghost btn-sm" onclick="toggleCloseDatePanel()" title="Fechar agenda em data específica">Fechar agenda dia</button>
-        <button class="btn btn-ghost btn-sm" onclick="toggleRestrictedDatesPanel()" title="Gerenciar datas restritas para assinantes">Datas restritas</button>
-      </div>
+      <div style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="switchTab('datas')">Gerir datas especiais e encerramentos →</button></div>
 
       <div class="cc-main-grid">
         <article class="cc-panel cc-agenda-panel">
@@ -1305,6 +1300,18 @@ button, a, input, select, textarea { touch-action: manipulation; }
       </div>
     </div>
 </section>
+
+    <section id="tab-datas" class="hidden">
+      <div class="cc-page-head"><div><span class="cc-kicker">Agenda</span><h2>Datas especiais</h2><p>Fecha a agenda em datas específicas e bloqueia marcações de assinantes.</p></div></div>
+      <div class="cc-main-grid">
+        <article class="cc-panel"><div class="cc-panel-head"><div><span class="cc-panel-label">Encerramentos</span><h3>Fechar agenda</h3></div></div>
+          <div id="close-date-panel"></div>
+        </article>
+        <article class="cc-panel"><div class="cc-panel-head"><div><span class="cc-panel-label">Assinaturas</span><h3>Datas sem marcações de assinantes</h3></div></div>
+          <div id="restricted-dates-panel"></div>
+        </article>
+      </div>
+    </section>
 
     <section id="tab-relatorios" class="hidden">
       <div class="cc-page-head">
@@ -2355,7 +2362,7 @@ function toLocalDateStr(d){
 }
 
 function switchTab(tab){
-  const tabs = ['overview','agenda','relatorios','clientes','assinantes','catalogo','marketing','automacoes'];
+  const tabs = ['overview','agenda','datas','relatorios','clientes','assinantes','catalogo','marketing','automacoes'];
   if (!tabs.includes(tab)) return;
   activeTab = tab;
   tabs.forEach(t => {
@@ -2367,8 +2374,8 @@ function switchTab(tab){
     const dockBtn = document.querySelector(`.mobile-dock-link[data-tab="${t}"]`);
     if (dockBtn) dockBtn.classList.toggle('active', t === tab);
   });
-  const pageNames = {overview:'Comando',agenda:'Planeamento',relatorios:'Receita',clientes:'Relações',assinantes:'Planos',catalogo:'Catálogo',marketing:'Campanhas',automacoes:'Regras'};
-  const mobileNames = {overview:'Hoje',agenda:'Agenda',relatorios:'Receita',clientes:'Clientes',assinantes:'Planos',catalogo:'Catálogo',marketing:'Campanhas',automacoes:'Regras'};
+  const pageNames = {overview:'Comando',agenda:'Planeamento',datas:'Datas especiais',relatorios:'Receita',clientes:'Relações',assinantes:'Planos',catalogo:'Catálogo',marketing:'Campanhas',automacoes:'Regras'};
+  const mobileNames = {overview:'Hoje',agenda:'Agenda',datas:'Datas especiais',relatorios:'Receita',clientes:'Clientes',assinantes:'Planos',catalogo:'Catálogo',marketing:'Campanhas',automacoes:'Regras'};
   const desktopTitle = document.getElementById('desktop-page-title');
   const mobileTitle = document.getElementById('mobile-page-title');
   if (desktopTitle) desktopTitle.textContent = String(pageNames[tab] || tab).toUpperCase();
@@ -2387,6 +2394,11 @@ function switchTab(tab){
     tabLoadFrame = 0;
     if (activeTab !== tab) return;
     if (tab === 'overview') loadOverview().catch(() => {});
+    if (tab === 'datas') loadAgendaDateRules(true).then(() => { renderCloseDatePanel(); renderRestrictedDatesPanel(); }).catch(error => {
+      console.error('Não foi possível carregar as datas especiais:', error);
+      const message='<div class="msg err">Não foi possível carregar as regras de datas. Confirma se a migração SQL foi executada no projeto Supabase correto.</div>';
+      ['close-date-panel','restricted-dates-panel'].forEach(id => { const el=document.getElementById(id); if(el) el.innerHTML=message; });
+    });
     if (tab === 'relatorios' && !currentReportRange) loadReport('mes');
     if (tab === 'clientes') loadClients();
     if (tab === 'assinantes') loadSubscriptions();
@@ -2552,11 +2564,7 @@ async function toggleShiftsPanel(){
 }
 
 // Nova funcionalidade: Fechar agenda em data específica
-function toggleCloseDatePanel(){
-  const panelEl = document.getElementById('close-date-panel');
-  panelEl.classList.toggle('hidden');
-  if (!panelEl.classList.contains('hidden')) renderCloseDatePanel();
-}
+function toggleCloseDatePanel(){ switchTab('datas'); renderCloseDatePanel(); }
 
 // Panel para fechar agenda em data específica
 function renderCloseDatePanel(){
@@ -2569,12 +2577,7 @@ function renderCloseDatePanel(){
   }).join('') || '<p class="client-meta">Sem datas fechadas.</p>';
   panelEl.innerHTML=`<div class="manual-form" style="margin:12px 0"><h3>Fechar agenda numa data</h3><div class="form-grid"><label>Data<input type="date" id="close-date-input" min="${today}"></label><label>Barbeiro<select id="close-barber-select"><option value="">Todos os barbeiros</option>${barbers.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('')}</select></label></div><div id="close-date-msg"></div><button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar agenda</button><div style="margin-top:16px">${closureRows}</div></div>`;
 }
-function toggleRestrictedDatesPanel(){
-  const panel=document.getElementById('restricted-dates-panel');
-  if(!panel)return;
-  panel.classList.toggle('hidden');
-  if(!panel.classList.contains('hidden')) renderRestrictedDatesPanel();
-}
+function toggleRestrictedDatesPanel(){ switchTab('datas'); renderRestrictedDatesPanel(); }
 function renderRestrictedDatesPanel(){
   const panel=document.getElementById('restricted-dates-panel');
   if(!panel)return;
