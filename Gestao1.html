@@ -1617,6 +1617,49 @@ const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE
 const NTFY_TOPIC = "theclassichouse-marcacoes-2026";
 let currentUserId = null;
 
+// --- GLOBAL CONSTANTS & STATE (moved to top to avoid temporal dead zone errors) ---
+const WEEKDAY_LABELS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+let subscriptionsData = [];
+let services = [], barbers = [], currentAppointments = [], businessHours = [], barberShifts = [];
+let manualSelectedSlot = null;
+let manualSelectedClientId = null;
+let editSelectedSlot = null;
+let currentAgendaDateStr = null;
+const agendaCache = new Map();
+const agendaInflight = new Map();
+const AGENDA_CACHE_TTL_MS = 15000;
+let agendaSwipeBusy = false;
+let swipeState = null;
+let suppressCalendarClickUntil = 0;
+
+let clientDirectoryCache = [];
+let clientDirectoryFetchedAt = 0;
+let clientDirectoryPromise = null;
+let clientVisitCounts = {};
+let clientVisitCountsFetchedAt = 0;
+let clientVisitCountsPromise = null;
+let clientListRenderId = 0;
+const CLIENT_CACHE_TTL_MS = 60000;
+let clientPickerMode = null;
+let manualSlotsRequestId = 0;
+let editSlotsRequestId = 0;
+let manualSubmitBusy = false;
+let bookingConfirmBusy = false;
+let quickPaymentBusy = false;
+let newClientPickerBusy = false;
+let marketingBusy = false;
+let subscriptionsLoadedAt = 0;
+let subscriptionUsageCounts = {};
+let catalogLoadedAt = 0;
+let subscriptionsLoadPromise = null;
+let catalogLoadPromise = null;
+const TAB_CACHE_TTL_MS = 30000;
+let activeTab = 'overview';
+let tabLoadFrame = 0;
+const clientSearchTextCache = new WeakMap();
+
+let touchStartX = null;
+
 async function login(){
   const msgEl = document.getElementById('login-msg');
   msgEl.innerHTML = '';
@@ -1691,7 +1734,6 @@ const CAL_START_HOUR = 8;
 const CAL_END_HOUR = 20;
 let calZoom = 1;
 
-let services = [], barbers = [], currentAppointments = [], businessHours = [], barberShifts = [];
 let manualSelectedSlot = null; // { start: Date, end: Date }
 let manualSelectedClientId = null; // reutiliza sempre o cliente escolhido, mesmo sem telefone
 let editSelectedSlot = null;   // { start: Date, end: Date } — usado ao editar uma marcação existente
@@ -2721,8 +2763,6 @@ async function closeAgendaForDate(){
     setButtonBusy(document.querySelector('#close-date-panel .btn-primary'), false);
   }
 }
-
-const WEEKDAY_LABELS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 
 function renderShiftsPanel(){
   const listEl = document.getElementById('shifts-list');
@@ -3886,8 +3926,6 @@ async function submitSubscription(){
 }
 
 let editingSubscriptionId = null;
-
-let subscriptionsData = [];
 
 async function syncLegacyRemovedSubscriptions(){
   // Migra para o Supabase os IDs que versões anteriores guardavam apenas neste navegador.
