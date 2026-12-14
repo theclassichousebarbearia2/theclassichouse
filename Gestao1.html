@@ -960,7 +960,7 @@ section:not(.hidden){animation:ccEnter .14s ease both}
   .cal-header-row,.cal-body-row{grid-template-columns:48px repeat(var(--n-barbers,2),minmax(140px,1fr))}
   .cal-barber-header{padding:11px 4px;font-size:.68rem}
   .cal-gutter-label{right:4px;font-size:.6rem}
-  .cal-appt{left:2px;right:2px;padding:4px 6px;border-radius:7px;border-left-width:3px;font-size:.63rem}
+  .cal-appt{left:2px;right:2px;padding:7px 6px;border-radius:7px;border-left-width:3px;font-size:.68rem;line-height:1.35;min-height:44px;touch-action:manipulation}
   .cal-appt strong{font-size:.66rem}
   .cal-appt .tag{font-size:.57rem}
   .mobile-agenda-board{display:none}
@@ -1126,6 +1126,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
     <div class="close-date-panel hidden" id="close-date-panel">
       <!-- Renderizado via JS -->
     </div>
+    <div class="hidden" id="restricted-dates-panel"></div>
 
     <header class="mobile-app-header">
       <div class="mobile-app-brand">
@@ -1660,7 +1661,31 @@ const clientSearchTextCache = new WeakMap();
 
 let touchStartX = null;
 
-// --- LOGIN FUNCTION (moved to after helper functions) ---
+async function login(){
+  const msgEl = document.getElementById('login-msg');
+  msgEl.innerHTML = '';
+  if (!sb) {
+    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
+    return;
+  }
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const emailValid = validateAdminInput(email, 'email');
+  if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+  if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+    currentUserId = data.user.id;
+    await showDashboard();
+  } catch (err) {
+    const msg = err?.message || 'Erro inesperado ao fazer login';
+    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+    console.error('Login exception:', err);
+  }
+}
+let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
 const CORE_CACHE_KEY = 'tch-admin-core-v3';
@@ -1710,44 +1735,7 @@ const CAL_START_HOUR = 8;
 const CAL_END_HOUR = 20;
 let calZoom = 1;
 
-let manualSelectedSlot = null; // { start: Date, end: Date }
-let manualSelectedClientId = null; // reutiliza sempre o cliente escolhido, mesmo sem telefone
-let editSelectedSlot = null;   // { start: Date, end: Date } — usado ao editar uma marcação existente
-let currentAgendaDateStr = null;
-const agendaCache = new Map();
-const agendaInflight = new Map();
-const AGENDA_CACHE_TTL_MS = 15000;
-let agendaSwipeBusy = false;
-let swipeState = null;
-let suppressCalendarClickUntil = 0;
 
-let clientDirectoryCache = [];
-let clientDirectoryFetchedAt = 0;
-let clientDirectoryPromise = null;
-let clientVisitCounts = {};
-let clientVisitCountsFetchedAt = 0;
-let clientVisitCountsPromise = null;
-let clientListRenderId = 0;
-const CLIENT_CACHE_TTL_MS = 60000;
-let clientPickerMode = null; // 'manual' | 'booking'
-let manualSlotsRequestId = 0;
-let editSlotsRequestId = 0;
-let manualSubmitBusy = false;
-let bookingConfirmBusy = false;
-let quickPaymentBusy = false;
-let newClientPickerBusy = false;
-let marketingBusy = false;
-let subscriptionsLoadedAt = 0;
-let subscriptionUsageCounts = {};
-let catalogLoadedAt = 0;
-let subscriptionsLoadPromise = null;
-let catalogLoadPromise = null;
-const TAB_CACHE_TTL_MS = 30000;
-let activeTab = 'overview';
-let tabLoadFrame = 0;
-const clientSearchTextCache = new WeakMap();
-
-let touchStartX = null;
 
 function scheduleIdleWork(callback, timeout=1200){
   if ('requestIdleCallback' in window) return window.requestIdleCallback(callback, { timeout });
@@ -1902,6 +1890,9 @@ async function showDashboard(){
       }
     }
 
+    try { await loadAgendaDateRules(true); }
+    catch (ruleError) { console.error('Tabela agenda_date_rules indisponível. Aplica a migração SQL fornecida.', ruleError); }
+
     document.documentElement.style.setProperty('--n-barbers', Math.max(barbers.length, 1));
     renderLegend();
     setupCalendarSwipe();
@@ -2007,25 +1998,53 @@ function formatDurationMinutes(totalMinutes){
   return rest ? `${hours}h ${String(rest).padStart(2,'0')}m` : `${hours}h`;
 }
 
-//Datas em que assinantes não podem fazer marcações (ex: 24 e 31 de dezembro)
-const restrictedDatesForSubscribers = ['12-24', '12-31']; // formato MM-DD
+// Regras para datas específicas. As regras ficam no Supabase e são partilhadas entre dispositivos.
+let agendaDateRules = [];
+let agendaDateRulesLoadedAt = 0;
+let agendaDateRulesLoadPromise = null;
+const DATE_RULES_CACHE_TTL_MS = 30000;
 
-// Datas em que a agenda está fechada (fechada por dia específico)
-const closedDatesCache = new Map(); // fullDateStr -> { day_of_week, barberId }
-
-function isRestrictedDate(dateStr){
-  if (!dateStr) return false;
-  const monthDay = dateStr.slice(5); // pega 'MM-DD' de 'YYYY-MM-DD'
-  return restrictedDatesForSubscribers.includes(monthDay);
+async function loadAgendaDateRules(force=false){
+  if (!sb) throw new Error('Supabase indisponível.');
+  if (!force && agendaDateRulesLoadedAt && Date.now()-agendaDateRulesLoadedAt<DATE_RULES_CACHE_TTL_MS) return agendaDateRules;
+  if (agendaDateRulesLoadPromise) return agendaDateRulesLoadPromise;
+  agendaDateRulesLoadPromise = (async()=>{
+    const {data,error}=await sb.from('agenda_date_rules').select('id,rule_type,rule_date,barber_id').order('rule_date');
+    if(error) throw error;
+    agendaDateRules=data||[];
+    agendaDateRulesLoadedAt=Date.now();
+    return agendaDateRules;
+  })();
+  try{return await agendaDateRulesLoadPromise;}finally{agendaDateRulesLoadPromise=null;}
 }
 
-function isDateClosed(dateStr){
-  // Verifica se a data específica foi fechada (ex: 2024-12-24)
-  const cached = closedDatesCache.get(dateStr);
-  if (cached) return true;
-  // Fallback: verificar day_of_week se não houver cache específico
-  // Isso mantém compatibilidade com o sistema existente
-  return false;
+function isRestrictedDate(dateStr){
+  return !!dateStr && agendaDateRules.some(rule=>rule.rule_type==='subscriber_restricted' && rule.rule_date===dateStr);
+}
+function isDateClosed(dateStr, barberId=null){
+  if(!dateStr) return false;
+  return agendaDateRules.some(rule=>rule.rule_type==='closed' && rule.rule_date===dateStr && (!rule.barber_id || !barberId || String(rule.barber_id)===String(barberId)));
+}
+async function saveAgendaDateRule(ruleType,dateStr,barberId=null){
+  const keyBarber=barberId||null;
+  const existing=agendaDateRules.find(rule=>rule.rule_type===ruleType && rule.rule_date===dateStr && (rule.barber_id||null)===keyBarber);
+  if(existing) return;
+  const {error}=await sb.from('agenda_date_rules').insert({rule_type:ruleType,rule_date:dateStr,barber_id:keyBarber});
+  if(error) throw error;
+  agendaDateRulesLoadedAt=0;
+  await loadAgendaDateRules(true);
+}
+async function removeAgendaDateRule(ruleId){
+  const {error}=await sb.from('agenda_date_rules').delete().eq('id',ruleId);
+  if(error) throw error;
+  agendaDateRules=agendaDateRules.filter(rule=>String(rule.id)!==String(ruleId));
+  agendaDateRulesLoadedAt=Date.now();
+}
+async function isActiveSubscriber(clientId,dateStr){
+  if(!clientId) return false;
+  const {data,error}=await sb.from('subscriptions').select('id').eq('client_id',clientId).eq('manually_removed',false).lte('start_date',dateStr).gte('end_date',dateStr).limit(1);
+  if(error) throw error;
+  return !!data?.length;
 }
 
 function openNewAppointmentFromOverview(){
@@ -2452,6 +2471,7 @@ async function renderManualSlots(preferredMinutes){
 
   const service = services.find(s => s.id === serviceId);
   if (!service) { areaEl.innerHTML = '<div class="msg err">Serviço inválido.</div>'; return; }
+  if (isDateClosed(dateStr,barberId)) { areaEl.innerHTML='<div class="msg err">Agenda fechada para este barbeiro nesta data.</div>'; return; }
   const windowInfo = workingWindowForBarber(barberId, dateStr);
   if (!windowInfo) {
     areaEl.innerHTML = '<div class="msg err">O barbeiro não está disponível neste dia.</div>';
@@ -2540,204 +2560,55 @@ function toggleCloseDatePanel(){
 
 // Panel para fechar agenda em data específica
 function renderCloseDatePanel(){
-  const today = toLocalDateStr(new Date());
-  const closeDatePanel = document.getElementById('close-date-panel');
-  if (!closeDatePanel) return;
-
-  closeDatePanel.innerHTML = `
-    <div class="manual-form">
-      <div class="form-grid">
-        <label>Data para fechar agenda
-          <input type="date" id="close-date-input" min="${today}">
-        </label>
-        <label>Barbeiro
-          <select id="close-barber-select">
-            <option value="">Todos os barbeiros</option>
-            ${barbers.map(b => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('')}
-          </select>
-        </label>
-      </div>
-      <div id="close-date-msg" style="margin-top:12px;"></div>
-      <div style="display:flex;gap:8px;margin-top:14px;">
-        <button type="button" class="btn btn-ghost" onclick="toggleCloseDatePanel()">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar Agenda</button>
-      </div>
-    </div>`;
+  const panelEl=document.getElementById('close-date-panel');
+  if(!panelEl)return;
+  const today=toLocalDateStr(new Date());
+  const closureRows=agendaDateRules.filter(r=>r.rule_type==='closed').map(r=>{
+    const barber=barbers.find(b=>String(b.id)===String(r.barber_id));
+    return `<div class="client-row"><div style="flex:1"><b>${escapeHtml(new Date(r.rule_date+'T00:00:00').toLocaleDateString('pt-PT'))}</b><div class="client-meta">${r.barber_id?escapeHtml(barber?.name||'Barbeiro'): 'Todos os barbeiros'}</div></div><button class="btn btn-danger btn-sm" onclick="removeDateRule('${r.id}')">Reabrir</button></div>`;
+  }).join('') || '<p class="client-meta">Sem datas fechadas.</p>';
+  panelEl.innerHTML=`<div class="manual-form" style="margin:12px 0"><h3>Fechar agenda numa data</h3><div class="form-grid"><label>Data<input type="date" id="close-date-input" min="${today}"></label><label>Barbeiro<select id="close-barber-select"><option value="">Todos os barbeiros</option>${barbers.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('')}</select></label></div><div id="close-date-msg"></div><button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar agenda</button><div style="margin-top:16px">${closureRows}</div></div>`;
 }
-
-// Gerenciar datas restritas para assinantes
 function toggleRestrictedDatesPanel(){
-  const panelEl = document.getElementById('restricted-dates-panel');
-  panelEl.classList.toggle('hidden');
-  if (!panelEl.classList.contains('hidden')) renderRestrictedDatesPanel();
+  const panel=document.getElementById('restricted-dates-panel');
+  if(!panel)return;
+  panel.classList.toggle('hidden');
+  if(!panel.classList.contains('hidden')) renderRestrictedDatesPanel();
 }
 function renderRestrictedDatesPanel(){
-  const today = toLocalDateStr(new Date());
-  const panelEl = document.getElementById('restricted-dates-panel');
-  if (!panelEl) return;
-
-  // Formatar datas atuais para MM-DD
-  const currentMonthDay = String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0');
-
-  panelEl.innerHTML = `
-    <div class="manual-form">
-      <div class="form-grid">
-        <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD)
-          <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31" value="${currentMonthDay}">
-        </label>
-      </div>
-      <div id="restricted-date-msg" style="margin-top:12px;"></div>
-      <div style="display:flex;gap:8px;margin-top:14px;">
-        <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
-      </div>
-    </div>`;
+  const panel=document.getElementById('restricted-dates-panel');
+  if(!panel)return;
+  const today=toLocalDateStr(new Date());
+  const restrictions=agendaDateRules.filter(r=>r.rule_type==='subscriber_restricted').map(r=>`<div class="client-row"><div style="flex:1"><b>${escapeHtml(new Date(r.rule_date+'T00:00:00').toLocaleDateString('pt-PT'))}</b><div class="client-meta">Bloqueada para assinantes</div></div><button class="btn btn-danger btn-sm" onclick="removeDateRule('${r.id}')">Remover</button></div>`).join('')||'<p class="client-meta">Sem datas restritas.</p>';
+  panel.innerHTML=`<div class="manual-form" style="margin:12px 0"><h3>Restringir assinantes por data</h3><label>Data específica<input type="date" id="restricted-date-input" min="${today}"></label><div id="restricted-date-msg"></div><button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Adicionar restrição</button><div style="margin-top:16px">${restrictions}</div></div>`;
 }
-function saveRestrictedDate(){
-  const inputEl = document.getElementById('restricted-date-input');
-  const dateValue = inputEl?.value?.trim();
-  const msgEl = document.getElementById('restricted-date-msg');
-  msgEl.innerHTML = '';
-
-  if (!dateValue) { msgEl.innerHTML = '<div class="msg err">Insere pelo menos uma data (MM-DD).</div>'; return; }
-
-  // Parse multiple dates separated by comma
-  const dates = dateValue.split(',').map(d => d.trim()).filter(d => d);
-  if (!dates.length) { msgEl.innerHTML = '<div class="msg err">Insere datas válidas no formato MM-DD.</div>'; return; }
-
-  // Validar formato MM-DD
-  const validDates = dates.filter(d => /^\d{2}-\d{2}$/.test(d));
-  if (validDates.length !== dates.length) {
-    msgEl.innerHTML = '<div class="msg err">Formato inválido. Use MM-DD (ex: 12-24, 12-31).</div>';
-    return;
-  }
-
-  // Atualizar a lista global
-  restrictedDatesForSubscribers.length = 0; // Clear existing
-  restrictedDatesForSubscribers.push(...validDates);
-
-  // Guardar no localStorage para persistir
-  try {
-    localStorage.setItem('classicHouseRestrictedDates', JSON.stringify(validDates));
-  } catch (e) {
-    console.warn('Não foi possível guardar datas restritas.', e);
-  }
-
-  showToast('Datas restritas atualizadas.', 'ok');
-  toggleRestrictedDatesPanel();
+async function saveRestrictedDate(){
+  const date=document.getElementById('restricted-date-input')?.value;
+  const msg=document.getElementById('restricted-date-msg');
+  if(!date){msg.innerHTML='<div class="msg err">Seleciona uma data.</div>';return;}
+  try{await saveAgendaDateRule('subscriber_restricted',date);renderRestrictedDatesPanel();showToast('Data restrita adicionada.');}
+  catch(err){console.error(err);msg.innerHTML='<div class="msg err">Não foi possível guardar. Confirma a migração agenda_date_rules no Supabase.</div>';}
+}
+async function removeDateRule(ruleId){
+  try{await removeAgendaDateRule(ruleId);renderCloseDatePanel();renderRestrictedDatesPanel();showToast('Regra removida.');}
+  catch(err){console.error(err);showToast('Não foi possível remover a regra.','err');}
 }
 
-// Painel para gerenciar datas restritas para assinantes (manual)
-const restrictedDatesPanelHtml = `<div class="manual-form" style="margin-top:20px;" id="restricted-dates-panel" hidden>
-  <div class="form-grid">
-    <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD, vírgula separada)
-      <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31">
-    </label>
-  </div>
-  <div id="restricted-date-msg" style="margin-top:12px;"></div>
-  <div style="display:flex;gap:8px;margin-top:14px;">
-    <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
-    <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
-  </div>
-</div>`;
-
-// Inserir o painel após o painel de fechar agenda
-document.querySelector('#close-date-panel .manual-form').insertAdjacentHTML('afterend', restrictedDatesPanelHtml);
-
-// Fechar agenda em data específica
+// Regista um encerramento apenas para a data escolhida; não altera turnos semanais nem apaga marcações.
 async function closeAgendaForDate(){
-  const dateInput = document.getElementById('close-date-input');
-  const barberSelect = document.getElementById('close-barber-select');
-  const dateStr = dateInput?.value;
-  const barberId = barberSelect?.value;
-
-  const msgEl = document.getElementById('close-date-msg');
-  msgEl.innerHTML = '';
-
-  if (!dateStr) { msgEl.innerHTML = '<div class="msg err">Seleciona uma data.</div>'; return; }
-
-  // Verificar se já há marcas nesse dia
-  const appointments = await fetchAgendaAppointments(dateStr);
-  const hasAppointments = appointments && appointments.length > 0;
-
-  if (hasAppointments && !barberId) {
-    msgEl.innerHTML = '<div class="msg err">Existem marcações neste dia. Seleciona um barbeiro para remover apenas as dele, ou cancela primeiro.</div>';
-    return;
-  }
-
-  if (!confirm(`Tem certeza que quer fechar a agenda para ${dateInput.value}?`)) return;
-
-  manualSubmitBusy = true;
-  setButtonBusy(document.querySelector('#close-date-panel .btn-primary'), true, 'A fechar…');
-
-  try {
-    const targetBarberId = barberId || null;
-
-    // Formatar data para ISO e obter ano/mês/dia completos
-    const dateObj = new Date(dateStr);
-    const year = dateObj.getFullYear();
-    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const day = String(dateObj.getDate()).padStart(2, '0');
-    const fullDateStr = `${year}-${month}-${day}`;
-
-    // Marcar como fechado usando a data completa no banco
-    // Primeiro, tentar inserir com a data completa via um novo enfoque
-    // Usaremos o day_of_week para compatibilidade existente, mas também guardaremos a data completa
-
-    const dow = new Date(dateStr + 'T00:00:00').getDay();
-
-    // Atualizar business_hours para esse dia da semana como fechado
-    const { error: hrsError } = await sb.from('business_hours').upsert({
-      day_of_week: dow,
-      open_time: '',
-      close_time: '',
-      is_closed: true
-    }).eq('day_of_week', dow);
-
-    if (hrsError) throw hrsError;
-
-    // Guardar a data específica fechada num novo tabela/atributo para consulta futura
-    // Se já existir um registro para esse day_of_week, atualizamos; senão criamos
-    if (targetBarberId) {
-      const { error: shiftError } = await sb.from('barber_shifts').upsert({
-        barber_id: targetBarberId,
-        day_of_week: dow,
-        start_time: '',
-        end_time: '',
-        is_off: true
-      }).eq('barber_id', targetBarberId).eq('day_of_week', dow);
-
-      if (shiftError) throw shiftError;
-    }
-
-    writeDashboardCoreCache();
-
-    // Guardar data fechada no localStorage para referência rápida
-    try {
-      const closedDates = JSON.parse(localStorage.getItem('classicHouseClosedDates') || '{}');
-      closedDates[fullDateStr] = { date: fullDateStr, day_of_week: dow, barberId: targetBarberId };
-      localStorage.setItem('classicHouseClosedDates', JSON.stringify(closedDates));
-    } catch (e) {
-      console.warn('Não foi possível guardar data fechada no localStorage.', e);
-    }
-
-    // Remover marcações existentes nesse dia para o barbeiro selecionado (se houver)
-    // Isto garante que ao fechar a agenda, as marcas antigas também sejam removidas
-    if (targetBarberId) {
-      await sb.from('appointments').delete().eq('barber_id', targetBarberId).gte('start_time', dateStr+'T00:00:00').lte('start_time', dateStr+'T23:59:59.999');
-    }
-
-    toggleCloseDatePanel();
-    showToast('Agenda fechada para ' + dateStr + '.');
-    await loadAgenda(dateStr, 0, true);
-
-  } catch (error) {
-    console.error(error);
-    msgEl.innerHTML = '<div class="msg err">Erro ao fechar agenda. Tenta novamente.</div>';
-  } finally {
-    manualSubmitBusy = false;
-    setButtonBusy(document.querySelector('#close-date-panel .btn-primary'), false);
-  }
+  const dateStr=document.getElementById('close-date-input')?.value;
+  const barberId=document.getElementById('close-barber-select')?.value||null;
+  const msg=document.getElementById('close-date-msg');
+  if(!dateStr){msg.innerHTML='<div class="msg err">Seleciona uma data.</div>';return;}
+  const btn=document.querySelector('#close-date-panel .btn-primary');
+  setButtonBusy(btn,true,'A guardar…');
+  try{
+    await saveAgendaDateRule('closed',dateStr,barberId);
+    renderCloseDatePanel();
+    if(currentAgendaDateStr===dateStr) await loadAgenda(dateStr,0,true);
+    showToast('Agenda fechada para '+new Date(dateStr+'T00:00:00').toLocaleDateString('pt-PT')+'.');
+  }catch(err){console.error(err);msg.innerHTML='<div class="msg err">Não foi possível guardar. Confirma a migração agenda_date_rules no Supabase.</div>';}
+  finally{setButtonBusy(btn,false);}
 }
 
 function renderShiftsPanel(){
@@ -3540,16 +3411,12 @@ async function submitManualAppointment(){
     name:document.getElementById('manual-name').value,
     phone:document.getElementById('manual-phone').value
   };
-  const clientPhone = String(client.phone || '').trim();
-  if (clientPhone) {
-    const isSubscriberRestricted = isRestrictedDate(dateStr);
-    const isDateClosed_ = isDateClosed(dateStr);
-    if (isSubscriberRestricted || isDateClosed_) {
-      const reason = isSubscriberRestricted ? 'data restritta' : isDateClosed_ ? 'agenda fechada' : '';
-      msgEl.innerHTML = `<div class="msg err">Não é possível criar marcação para assinantes nesta data (${dateStr}) ${reason}.</div>`;
-      return;
+  if (isDateClosed(dateStr,barberId)) { msgEl.innerHTML='<div class="msg err">A agenda deste barbeiro está fechada nessa data.</div>'; return; }
+  try {
+    if (isRestrictedDate(dateStr) && await isActiveSubscriber(manualSelectedClientId,dateStr)) {
+      msgEl.innerHTML=`<div class="msg err">Assinantes não podem marcar nesta data (${dateStr}).</div>`; return;
     }
-  }
+  } catch(err) { console.error(err); msgEl.innerHTML='<div class="msg err">Não foi possível validar a assinatura. Tenta novamente.</div>'; return; }
 
   manualSubmitBusy = true;
   setButtonBusy(btn, true, 'A adicionar…');
@@ -3983,6 +3850,7 @@ function hideSubscriptionFromList(subscriptionId){
 
 function renderSubscriptionsList(){
   const listEl = document.getElementById('subscriptions-list');
+  const today = toLocalDateStr(new Date());
   // Assinaturas expiradas continuam visíveis. Só saem da lista as removidas manualmente.
   const manuallyHiddenIds = getManuallyHiddenSubscriptionIds();
   const visibleSubscriptions = subscriptionsData.filter(sub => !manuallyHiddenIds.has(String(sub.id)));
@@ -4140,50 +4008,14 @@ async function saveSubscriptionService(subscriptionId){
 }
 
 async function deleteSubscription(subscriptionId){
-  if (!(await showConfirm('Remover esta assinatura da lista? O histórico de marcações será preservado.'))) return;
-
-  // 1. Verificar se há marcações ativas ligadas a esta assinatura
-  const { data: activeAppointments } = await sb.from('appointments')
-    .select('id, status').eq('subscription_id', subscriptionId).neq('status', 'cancelled').limit(1);
-
-  if (activeAppointments && activeAppointments.length > 0) {
-    // Se há marcações, não removemos o Subscription, apenas o marcamos como manual_removed
-    // E removemos da lista visual, preservando o histórico
-    const { error } = await sb.from('subscriptions')
-      .update({ manually_removed: true })
-      .eq('id', subscriptionId)
-      .eq('manually_removed', false);
-
-    if (error) {
-      console.error('Erro ao marcar assinatura como removida:', error);
-      showToast('Erro ao processar remoção.', 'err');
-      return;
-    }
-  } else {
-    // Se não há marcações ativas, podemos remover completamente
-    const { error } = await sb.from('subscriptions').delete().eq('id', subscriptionId);
-
-    if (error) {
-      console.error('Erro ao remover assinatura:', error);
-      showToast('Não foi possível remover a assinatura. Verifique a ligação e tente novamente.', 'err');
-      return;
-    }
-  }
-
-  // Recarregar dados da lista de assinantes para refletir a remoção
-  // Force refresh by resetting the cache timestamp
-  subscriptionsLoadedAt = 0;
-  await loadSubscriptions(true);
-
-  // Atualizar lista local - remover da array local e esconder da lista visual
-  subscriptionsData = subscriptionsData.filter(sub => String(sub.id) !== String(subscriptionId));
-  hideSubscriptionFromList(subscriptionId); // compatibilidade com versões anteriores abertas neste navegador
-  subscriptionsLoadedAt = Date.now();
+  if(!(await showConfirm('Remover esta assinatura da lista? O histórico de marcações será preservado.')))return;
+  const {data,error}=await sb.from('subscriptions').update({manually_removed:true}).eq('id',subscriptionId).select('id').maybeSingle();
+  if(error||!data){console.error(error||'Assinatura não encontrada');showToast('Não foi possível remover a assinatura no Supabase.','err');return;}
+  subscriptionsData=subscriptionsData.filter(sub=>String(sub.id)!==String(subscriptionId));
+  subscriptionsLoadedAt=Date.now();
   closeSubscriptionDetail();
   renderSubscriptionsList();
-  showToast(activeAppointments && activeAppointments.length > 0
-    ? 'Assinatura marcada como removida (marcações mantidas).'
-    : 'Assinatura removida com sucesso.');
+  showToast('Assinatura removida da lista; o histórico foi preservado.');
 }
 
 
@@ -4745,6 +4577,7 @@ let bookingState = {
 };
 
 function openBookingFromCalendar(barberId, dateStr, clickedMin) {
+  if (isDateClosed(dateStr,barberId)) { showToast('A agenda deste barbeiro está fechada nessa data.','err'); return; }
   bookingState = {
     barberId, dateStr, clickedMin,
     selectedClientId: null,
@@ -4938,11 +4771,10 @@ async function confirmBookingModal() {
   const timeStr = `${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
   const firstStart = new Date(dateStr + 'T' + timeStr + ':00');
 
-  // Verificar se é data restrita para assinantes
-  const clientPhone = String(client.phone || '').trim();
-  if (clientPhone && isRestrictedDate(dateStr)) {
-    showToast('Não é possível criar marcação para assinantes nesta data (' + dateStr + ').', 'err');
-    return;
+  if (isDateClosed(dateStr,barberId)) { showToast('A agenda deste barbeiro está fechada nessa data.','err'); return; }
+  if (isRestrictedDate(dateStr)) {
+    try { if (await isActiveSubscriber(selectedClientId,dateStr)) { showToast('Assinantes não podem marcar nesta data ('+dateStr+').','err'); return; } }
+    catch(err) { console.error(err); showToast('Não foi possível validar a assinatura. Tenta novamente.','err'); return; }
   }
 
   const totalDuration = selectedServices.reduce((sum, service) => sum + (Number(service.duration_minutes)||30), 0);
@@ -5084,32 +4916,6 @@ function confirmScrollCalendarDate() {
   }
   
   closeScrollCalendar();
-}
-
-
-async function login(){
-  const msgEl = document.getElementById('login-msg');
-  msgEl.innerHTML = '';
-  if (!sb) {
-    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
-    return;
-  }
-  const email = document.getElementById('login-email').value.trim();
-  const password = document.getElementById('login-password').value;
-  const emailValid = validateAdminInput(email, 'email');
-  if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
-  if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
-  try {
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
-    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
-    currentUserId = data.user.id;
-    await showDashboard();
-  } catch (err) {
-    const msg = err?.message || 'Erro inesperado ao fazer login';
-    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
-    console.error('Login exception:', err);
-  }
 }
 
 </script>
