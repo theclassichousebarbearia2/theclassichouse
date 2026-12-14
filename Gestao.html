@@ -1611,27 +1611,39 @@ const CORE_CACHE_TTL_MS = 2 * 60 * 1000;
 // Uma única inicialização por sessão. Evita chamadas duplicadas e listeners repetidos.
 if(sb) {
   sb.auth.onAuthStateChange((event, session) => {
-    currentUserId = session?.user?.id || null;
-    if(session) {
-      document.body.classList.add('admin-authenticated');
-      const dashboardWasHidden = document.getElementById('dashboard-view')?.classList.contains('hidden');
-      document.getElementById('login-view')?.classList.add('hidden');
-      document.getElementById('dashboard-view')?.classList.remove('hidden');
-      document.getElementById('logout-btn')?.classList.remove('hidden');
-      document.getElementById('quick-payment-header-btn')?.classList.remove('hidden');
-      document.getElementById('create-header-btn')?.classList.remove('hidden');
-      // SIGNED_IN também pode repetir ao voltar à aba; não recarrega todo o admin nesses eventos.
-      if (event !== 'PASSWORD_RECOVERY' && (!dashboardCoreLoaded || dashboardWasHidden)) showDashboard();
-    } else {
-      document.body.classList.remove('admin-authenticated');
-      document.getElementById('login-view')?.classList.remove('hidden');
-      document.getElementById('dashboard-view')?.classList.add('hidden');
-      document.getElementById('logout-btn')?.classList.add('hidden');
-      document.getElementById('quick-payment-header-btn')?.classList.add('hidden');
-      document.getElementById('create-header-btn')?.classList.add('hidden');
-      dashboardCoreLoaded = false;
-      dashboardLoadPromise = null;
-      try { sessionStorage.removeItem(CORE_CACHE_KEY); } catch (_) {}
+    try {
+      // Guardar user ID imediatamente
+      currentUserId = session?.user?.id || null;
+
+      if(session) {
+        document.body.classList.add('admin-authenticated');
+        document.getElementById('login-view')?.classList.add('hidden');
+        document.getElementById('dashboard-view')?.classList.remove('hidden');
+        document.getElementById('logout-btn')?.classList.remove('hidden');
+        document.getElementById('quick-payment-header-btn')?.classList.remove('hidden');
+        document.getElementById('create-header-btn')?.classList.remove('hidden');
+      } else {
+        document.body.classList.remove('admin-authenticated');
+        document.getElementById('login-view')?.classList.remove('hidden');
+        document.getElementById('dashboard-view')?.classList.add('hidden');
+        document.getElementById('logout-btn')?.classList.add('hidden');
+        document.getElementById('quick-payment-header-btn')?.classList.add('hidden');
+        document.getElementById('create-header-btn')?.classList.add('hidden');
+      }
+
+      // Pequeno delay para garantir que o DOM está pronto antes de mostrar dashboard
+      setTimeout(() => {
+        if(currentUserId && !document.getElementById('login-view')?.classList.contains('hidden')) {
+          showDashboard().catch(err => {
+            console.error('showDashboard failed after auth change:', err);
+            // Forçar login view to show again on error
+            document.getElementById('login-view')?.classList.remove('hidden');
+            document.getElementById('dashboard-view')?.classList.add('hidden');
+          });
+        }
+      }, 100);
+    } catch (e) {
+      console.error('Error in onAuthStateChange handler:', e);
     }
   });
 }
@@ -1760,10 +1772,17 @@ async function login(){
   // Senha mínima 6 caracteres
   if (password.length < 6) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 6 caracteres.</div>`; return; }
 
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) { msgEl.innerHTML = `<div class="msg err">Email ou palavra-passe incorretos.</div>`; return; }
-  currentUserId = data?.user?.id || currentUserId;
-  await showDashboard();
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+    currentUserId = data.user.id;
+    await showDashboard();
+  } catch (err) {
+    const msg = err?.message || 'Erro inesperado ao fazer login';
+    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+    console.error('Login exception:', err);
+  }
 }
 
 async function logout(){
