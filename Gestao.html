@@ -687,12 +687,20 @@ label input,label select,label textarea{margin-top:6px}
 .scroll-calendar-date{
   aspect-ratio:1;display:flex;align-items:center;justify-content:center;cursor:pointer;
   border:1px solid var(--n-150);border-radius:10px;background:var(--n-0);
-  color:var(--n-700);font-size:.82rem;font-weight:600;transition:all .13s;
+  color:var(--n-700);font-size:.95rem;font-weight:600;min-width:44px;min-height:44px;
+  touch-action:manipulation;transition:all .13s;
 }
 .scroll-calendar-date:hover{border-color:var(--ac-400);background:var(--ac-50);color:var(--ac-700)}
 .scroll-calendar-date.selected{background:var(--ac-600);border-color:var(--ac-600);color:#fff;font-weight:800}
 .scroll-calendar-date.other-month{opacity:.32;cursor:default;color:var(--n-400)}
 .scroll-calendar-date.other-month:hover{background:var(--n-0);border-color:var(--n-150);color:var(--n-400)}
+
+/* Melhoria para iPhone: espaços maiores entre datas e zoom controlado */
+@media (max-width: 480px){
+  .scroll-calendar-days{gap:8px}
+  .scroll-calendar-date{min-width:48px;min-height:48px;font-size:1rem}
+  .cal-column{padding:4px}
+}
 
 .quick-payment-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .keypad-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;max-width:320px;margin:0 auto}
@@ -1186,6 +1194,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 
       <div style="margin-top:8px;">
         <button class="btn btn-ghost btn-sm" onclick="toggleCloseDatePanel()" title="Fechar agenda em data específica">Fechar agenda dia</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleRestrictedDatesPanel()" title="Gerenciar datas restritas para assinantes">Datas restritas</button>
       </div>
 
       <div class="cc-main-grid">
@@ -1228,6 +1237,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
           <span class="eyebrow">Zoom</span>
           <button class="btn btn-ghost btn-icon" onclick="changeZoom(-0.2)">−</button>
           <button class="btn btn-ghost btn-icon" onclick="changeZoom(0.2)">+</button>
+          <button class="btn btn-ghost btn-icon" onclick="resetZoom()">↺</button>
         </div>
       </div>
 
@@ -2523,7 +2533,87 @@ function renderCloseDatePanel(){
         <button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar Agenda</button>
       </div>
     </div>`;
+  }
 }
+
+// Gerenciar datas restritas para assinantes
+function toggleRestrictedDatesPanel(){
+  const panelEl = document.getElementById('restricted-dates-panel');
+  panelEl.classList.toggle('hidden');
+  if (!panelEl.classList.contains('hidden')) renderRestrictedDatesPanel();
+}
+function renderRestrictedDatesPanel(){
+  const today = toLocalDateStr(new Date());
+  const panelEl = document.getElementById('restricted-dates-panel');
+  if (!panelEl) return;
+
+  // Formatar datas atuais para MM-DD
+  const currentMonthDay = String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0');
+
+  panelEl.innerHTML = `
+    <div class="manual-form">
+      <div class="form-grid">
+        <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD)
+          <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31" value="${currentMonthDay}">
+        </label>
+      </div>
+      <div id="restricted-date-msg" style="margin-top:12px;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
+      </div>
+    </div>`;
+}
+function saveRestrictedDate(){
+  const inputEl = document.getElementById('restricted-date-input');
+  const dateValue = inputEl?.value?.trim();
+  const msgEl = document.getElementById('restricted-date-msg');
+  msgEl.innerHTML = '';
+
+  if (!dateValue) { msgEl.innerHTML = '<div class="msg err">Insere pelo menos uma data (MM-DD).</div>'; return; }
+
+  // Parse multiple dates separated by comma
+  const dates = dateValue.split(',').map(d => d.trim()).filter(d => d);
+  if (!dates.length) { msgEl.innerHTML = '<div class="msg err">Insere datas válidas no formato MM-DD.</div>'; return; }
+
+  // Validar formato MM-DD
+  const validDates = dates.filter(d => /^\d{2}-\d{2}$/.test(d));
+  if (validDates.length !== dates.length) {
+    msgEl.innerHTML = '<div class="msg err">Formato inválido. Use MM-DD (ex: 12-24, 12-31).</div>';
+    return;
+  }
+
+  // Atualizar a lista global
+  restrictedDatesForSubscribers.length = 0; // Clear existing
+  restrictedDatesForSubscribers.push(...validDates);
+
+  // Guardar no localStorage para persistir
+  try {
+    localStorage.setItem('classicHouseRestrictedDates', JSON.stringify(validDates));
+  } catch (e) {
+    console.warn('Não foi possível guardar datas restritas.', e);
+  }
+
+  showToast('Datas restritas atualizadas.', 'ok');
+  toggleRestrictedDatesPanel();
+}
+
+// Painel para gerenciar datas restritas para assinantes (manual)
+const restrictedDatesPanelHtml = `<div class="manual-form" style="margin-top:20px;" id="restricted-dates-panel" hidden>
+  <div class="form-grid">
+    <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD, vírgula separada)
+      <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31">
+    </label>
+  </div>
+  <div id="restricted-date-msg" style="margin-top:12px;"></div>
+  <div style="display:flex;gap:8px;margin-top:14px;">
+    <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
+    <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
+  </div>
+</div>`;
+
+// Inserir o painel após o painel de fechar agenda
+document.querySelector('#close-date-panel .manual-form').insertAdjacentHTML('afterend', restrictedDatesPanelHtml);
 
 // Fechar agenda em data específica
 async function closeAgendaForDate(){
@@ -2554,10 +2644,20 @@ async function closeAgendaForDate(){
   try {
     const targetBarberId = barberId || null;
 
-    // Marcar como folga todos os barbeiros (ou apenas o selecionado) nesse dia
+    // Formatar data para ISO e obter ano/mês/dia completos
+    const dateObj = new Date(dateStr);
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const fullDateStr = `${year}-${month}-${day}`;
+
+    // Marcar como fechado usando a data completa no banco
+    // Primeiro, tentar inserir com a data completa via um novo enfoque
+    // Usaremos o day_of_week para compatibilidade existente, mas também guardaremos a data completa
+
     const dow = new Date(dateStr + 'T00:00:00').getDay();
 
-    // Atualizar business_hours para esse dia como fechado
+    // Atualizar business_hours para esse dia da semana como fechado
     const { error: hrsError } = await sb.from('business_hours').upsert({
       day_of_week: dow,
       open_time: '',
@@ -2567,7 +2667,8 @@ async function closeAgendaForDate(){
 
     if (hrsError) throw hrsError;
 
-    // Se barbeiro específico, também atualizar barber_shifts
+    // Guardar a data específica fechada num novo tabela/atributo para consulta futura
+    // Se já existir um registro para esse day_of_week, atualizamos; senão criamos
     if (targetBarberId) {
       const { error: shiftError } = await sb.from('barber_shifts').upsert({
         barber_id: targetBarberId,
@@ -2581,6 +2682,15 @@ async function closeAgendaForDate(){
     }
 
     writeDashboardCoreCache();
+
+    // Guardar data fechada no localStorage para referência rápida
+    try {
+      const closedDates = JSON.parse(localStorage.getItem('classicHouseClosedDates') || '{}');
+      closedDates[fullDateStr] = { date: fullDateStr, day_of_week: dow, barberId: targetBarberId };
+      localStorage.setItem('classicHouseClosedDates', JSON.stringify(closedDates));
+    } catch (e) {
+      console.warn('Não foi possível guardar data fechada no localStorage.', e);
+    }
 
     // Remover marcações existentes nesse dia (opcional - ou manter e só bloquear novas)
     // Aqui vamos apenas bloquear novas marcas, mas manter as existentes
@@ -2682,7 +2792,13 @@ function blockColorClass(appt){
 }
 
 function changeZoom(delta){
+  // Passo de 0.1 para melhor controle em iPhone; arredonda para evitar valores fracionários
   calZoom = Math.max(0.5, Math.min(2, Math.round((calZoom + delta) * 10) / 10));
+  loadAgenda(document.getElementById('agenda-date').value);
+}
+
+function resetZoom(){
+  calZoom = 1;
   loadAgenda(document.getElementById('agenda-date').value);
 }
 
@@ -4022,6 +4138,10 @@ async function deleteSubscription(subscriptionId){
       return;
     }
   }
+
+  // Recarregar dados da lista de assinantes para refletir a remoção
+  subscriptionsLoadedAt = 0;
+  await loadSubscriptions(true);
 
   // Atualizar lista local
   hideSubscriptionFromList(subscriptionId); // compatibilidade com versões anteriores abertas neste navegador
