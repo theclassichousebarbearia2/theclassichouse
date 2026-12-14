@@ -1616,8 +1616,8 @@ async function login(){
   const emailValid = validateAdminInput(email, 'email');
   if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
 
-  // Senha mínima 6 caracteres
-  if (password.length < 6) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 6 caracteres.</div>`; return; }
+  // Senha mínima 4 caracteres (manter senha padrão de 4 dígitos)
+  if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
 
   try {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
@@ -1822,7 +1822,7 @@ async function updatePassword(){
   const newPassword = document.getElementById('new-password-input').value;
   const msgEl = document.getElementById('reset-msg');
   msgEl.innerHTML = '';
-  if (!newPassword || newPassword.length < 6) { msgEl.innerHTML = '<div class="msg err">A palavra-passe deve ter pelo menos 6 caracteres.</div>'; return; }
+  if (!newPassword || newPassword.length < 4) { msgEl.innerHTML = '<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>'; return; }
   const { error } = await sb.auth.updateUser({ password: newPassword });
   if (error) { msgEl.innerHTML = '<div class="msg err">Não foi possível guardar. Tenta pedir um novo link.</div>'; console.error(error); return; }
   msgEl.innerHTML = '<div class="msg ok">Palavra-passe atualizada! A entrar…</div>';
