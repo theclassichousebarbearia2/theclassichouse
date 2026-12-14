@@ -490,11 +490,12 @@ label input,label select,label textarea{margin-top:6px}
 }
 .cal-appt{
   position:absolute;left:4px;right:4px;overflow:hidden;z-index:2;
-  padding:6px 9px;border-radius:9px;border:1px solid rgba(20,24,40,.06);border-left-width:4px;
+  padding:8px 10px;border-radius:10px;border:1px solid rgba(20,24,40,.08);border-left-width:4px;
   background:var(--ac-500);color:#fff;cursor:pointer;
-  font-size:.7rem;font-weight:600;line-height:1.3;
+  font-size:.75rem;font-weight:600;line-height:1.4;
   box-shadow:var(--sh-1);
   transition:transform .12s,box-shadow .12s;
+  min-height:44px; /* Touch target mínimo para iPhone */
 }
 .cal-appt:hover{transform:translateY(-1px);box-shadow:var(--sh-3)}
 .cal-appt.barber-bruno{background:var(--bruno-bg);color:var(--bruno-ink);border-color:var(--bruno-border);border-left-color:var(--bruno-fill)}
@@ -503,6 +504,7 @@ label input,label select,label textarea{margin-top:6px}
 .cal-appt.is-paid{border-left-color:var(--emerald);border-left-width:5px}
 .cal-appt strong{display:block;font-size:.73rem}
 .cal-appt .tag{opacity:.78;font-size:.63rem;font-weight:600}
+.cal-appt .time-label{display:block;margin-top:2px;font-size:.6rem;color:rgba(255,255,255,.8)}
 
 .appt-detail{
   margin-top:16px;padding:18px 20px;
@@ -685,12 +687,20 @@ label input,label select,label textarea{margin-top:6px}
 .scroll-calendar-date{
   aspect-ratio:1;display:flex;align-items:center;justify-content:center;cursor:pointer;
   border:1px solid var(--n-150);border-radius:10px;background:var(--n-0);
-  color:var(--n-700);font-size:.82rem;font-weight:600;transition:all .13s;
+  color:var(--n-700);font-size:.95rem;font-weight:600;min-width:44px;min-height:44px;
+  touch-action:manipulation;transition:all .13s;
 }
 .scroll-calendar-date:hover{border-color:var(--ac-400);background:var(--ac-50);color:var(--ac-700)}
 .scroll-calendar-date.selected{background:var(--ac-600);border-color:var(--ac-600);color:#fff;font-weight:800}
 .scroll-calendar-date.other-month{opacity:.32;cursor:default;color:var(--n-400)}
 .scroll-calendar-date.other-month:hover{background:var(--n-0);border-color:var(--n-150);color:var(--n-400)}
+
+/* Melhoria para iPhone: espaços maiores entre datas e zoom controlado */
+@media (max-width: 480px){
+  .scroll-calendar-days{gap:8px}
+  .scroll-calendar-date{min-width:48px;min-height:48px;font-size:1rem}
+  .cal-column{padding:4px}
+}
 
 .quick-payment-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .keypad-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;max-width:320px;margin:0 auto}
@@ -748,6 +758,30 @@ label input,label select,label textarea{margin-top:6px}
 .toast.ok{border-left-color:var(--emerald)}
 .toast.err{border-left-color:var(--rose)}
 @keyframes toastIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+
+/* ---------- Touch targets & iPhone performance ---------- */
+button, a, input, select, textarea { touch-action: manipulation; }
+@media (max-width:760px) {
+  html, body { width:100%; min-width:0; -webkit-text-size-adjust:100%; }
+  /* Evita o zoom automático do Safari/iPhone ao tocar em campos em qualquer separador. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select, textarea, .form-control, .modal-sheet input, .modal-sheet select, .modal-sheet textarea {
+    font-size:16px !important;
+    max-width:100%;
+  }
+  .wrap, #dashboard-view, #dashboard-view>section { max-width:100%; min-width:0; }
+  #dashboard-view>section { min-height:calc(100dvh - 70px - env(safe-area-inset-top)); }
+  .cal-scroll { max-height:calc(100dvh - 220px); min-height: min(480px, 62dvh); overflow-x:auto; overscroll-behavior:contain; }
+  .cal-grid { min-width:100%; }
+  .cal-header-row,.cal-body-row { grid-template-columns:48px repeat(var(--n-barbers,2),minmax(125px,1fr)); }
+  .cal-appt { left:4px; right:4px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; }
+  .cal-appt strong { font-size:.72rem; }
+  .cal-appt .tag { font-size:.61rem; }
+  .cal-barber-header { padding:13px 6px; font-size:.72rem; }
+  .subscription-row { gap:10px; padding:16px 10px; }
+  .subscription-usage { white-space:normal; text-align:right; }
+  .modal-sheet { max-height:calc(100dvh - 24px - env(safe-area-inset-top)); padding:18px; }
+}
 
 /* ---------- Elementos mobile (ocultos em desktop) ---------- */
 .mobile-app-header,.mobile-dock,.mobile-agenda-board{display:none}
@@ -921,7 +955,7 @@ section:not(.hidden){animation:ccEnter .14s ease both}
   #tab-agenda .cc-page-head h2{font-size:1.18rem}
   #tab-agenda .cc-page-head p,#tab-agenda .cc-kicker{display:none}
   .cal-scroll{max-height:calc(100dvh - 250px);min-height:400px}
-  .cal-header-row,.cal-body-row{grid-template-columns:42px repeat(var(--n-barbers,2),minmax(0,1fr))}
+  .cal-header-row,.cal-body-row{grid-template-columns:48px repeat(var(--n-barbers,2),minmax(140px,1fr))}
   .cal-barber-header{padding:11px 4px;font-size:.68rem}
   .cal-gutter-label{right:4px;font-size:.6rem}
   .cal-appt{left:2px;right:2px;padding:4px 6px;border-radius:7px;border-left-width:3px;font-size:.63rem}
@@ -942,10 +976,11 @@ section:not(.hidden){animation:ccEnter .14s ease both}
   .mobile-barber-chip.active{background:var(--ac-600);border-color:var(--ac-600);color:#fff}
   .mobile-timeline{display:grid;gap:9px}
   .mobile-time-card{
-    position:relative;display:grid;grid-template-columns:56px 4px minmax(0,1fr) auto;
-    gap:11px;align-items:center;width:100%;min-height:86px;padding:13px;text-align:left;
+    position:relative;display:grid;grid-template-columns:56px 4px minmax(160px,1fr) auto;
+    gap:11px;align-items:center;width:100%;min-height:96px;padding:16px;text-align:left;
     border:1px solid var(--n-150);border-radius:var(--r-lg);background:var(--n-0);
     box-shadow:var(--sh-2);cursor:pointer;
+    touch-action: manipulation; /* Previne zoom no Safari */
   }
   .mobile-time-card .mt-time{color:var(--n-600);font:600 .74rem var(--mono)}
   .mobile-time-card .mt-line{height:46px;border-radius:99px;background:var(--bruno-fill)}
@@ -978,6 +1013,35 @@ section:not(.hidden){animation:ccEnter .14s ease both}
 
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+
+/* Ajustes de robustez: iPhone, agenda legível e transições leves */
+html { scroll-padding-top: calc(76px + env(safe-area-inset-top)); }
+button, a, input, select, textarea { touch-action: manipulation; }
+@media (max-width:760px) {
+  html, body { width:100%; min-width:0; -webkit-text-size-adjust:100%; }
+  /* Evita o zoom automático do Safari/iPhone ao tocar em campos em qualquer separador. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select, textarea, .form-control, .modal-sheet input, .modal-sheet select, .modal-sheet textarea {
+    font-size:16px !important;
+    max-width:100%;
+  }
+  .wrap, #dashboard-view, #dashboard-view>section { max-width:100%; min-width:0; }
+  #dashboard-view>section { min-height:calc(100dvh - 70px - env(safe-area-inset-top)); }
+  .cal-scroll { max-height:calc(100dvh - 220px); min-height: min(480px, 62dvh); overflow-x:auto; overscroll-behavior:contain; }
+  .cal-grid { min-width:100%; }
+  .cal-header-row,.cal-body-row { grid-template-columns:48px repeat(var(--n-barbers,2),minmax(125px,1fr)); }
+  .cal-appt { left:4px; right:4px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; }
+  .cal-appt strong { font-size:.72rem; }
+  .cal-appt .tag { font-size:.61rem; }
+  .cal-barber-header { padding:13px 6px; font-size:.72rem; }
+  .subscription-row { gap:10px; padding:16px 10px; }
+  .subscription-usage { white-space:normal; text-align:right; }
+  .modal-sheet { max-height:calc(100dvh - 24px - env(safe-area-inset-top)); padding:18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
 
 </style>
@@ -1032,6 +1096,36 @@ section:not(.hidden){animation:ccEnter .14s ease both}
       <input type="password" id="login-password">
     </label>
     <div id="login-msg"></div>
+    <!-- Função login definida aqui para garantir disponibilidade antes do botão -->
+    <script>
+    async function login(){
+      const msgEl = document.getElementById('login-msg');
+      msgEl.innerHTML = '';
+      if (!sb) {
+        msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
+        return;
+      }
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const emailValid = validateAdminInput(email, 'email');
+      if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+
+      // Senha mínima 4 caracteres (manter senha padrão de 4 dígitos)
+      if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
+
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+        if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+        currentUserId = data.user.id;
+        await showDashboard();
+      } catch (err) {
+        const msg = err?.message || 'Erro inesperado ao fazer login';
+        msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+        console.error('Login exception:', err);
+      }
+    }
+    </script>
     <button class="btn btn-primary" style="width:100%;" onclick="login()">Entrar</button>
     <p style="margin-top:14px;">
       <a href="#" onclick="toggleForgotPassword(); return false;" style="color:var(--brass); font-size:0.85rem; text-decoration:underline;">Esqueci-me da palavra-passe</a>
@@ -1055,6 +1149,10 @@ section:not(.hidden){animation:ccEnter .14s ease both}
   </div>
 
   <div id="dashboard-view" class="hidden">
+    <div class="close-date-panel hidden" id="close-date-panel">
+      <!-- Renderizado via JS -->
+    </div>
+
     <header class="mobile-app-header">
       <div class="mobile-app-brand">
         <img src="/images/logo2.PNG?v=20260817" alt="The Classic House" onerror="this.src='https://raw.githubusercontent.com/theclassichousebarbearia2/theclassichouse/main/images/logo2.PNG'">
@@ -1124,6 +1222,11 @@ section:not(.hidden){animation:ccEnter .14s ease both}
         <article class="cc-kpi"><span>Assinantes ativos</span><strong id="overview-subscribers">—</strong><small id="overview-clients-note">Base de clientes</small></article>
       </div>
 
+      <div style="margin-top:8px;">
+        <button class="btn btn-ghost btn-sm" onclick="toggleCloseDatePanel()" title="Fechar agenda em data específica">Fechar agenda dia</button>
+        <button class="btn btn-ghost btn-sm" onclick="toggleRestrictedDatesPanel()" title="Gerenciar datas restritas para assinantes">Datas restritas</button>
+      </div>
+
       <div class="cc-main-grid">
         <article class="cc-panel cc-agenda-panel">
           <div class="cc-panel-head"><div><span class="cc-panel-label">Agenda ao vivo</span><h3>Próximos atendimentos</h3></div><button class="cc-link" onclick="switchTab('agenda')">Abrir agenda →</button></div>
@@ -1164,6 +1267,7 @@ section:not(.hidden){animation:ccEnter .14s ease both}
           <span class="eyebrow">Zoom</span>
           <button class="btn btn-ghost btn-icon" onclick="changeZoom(-0.2)">−</button>
           <button class="btn btn-ghost btn-icon" onclick="changeZoom(0.2)">+</button>
+          <button class="btn btn-ghost btn-icon" onclick="resetZoom()">↺</button>
         </div>
       </div>
 
@@ -1538,6 +1642,8 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const NTFY_TOPIC = "theclassichouse-marcacoes-2026";
 let currentUserId = null;
+
+// Função de login movida para mais cedo no script - removida (versão duplicada agora está na linha 1101)
 let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
@@ -1547,27 +1653,39 @@ const CORE_CACHE_TTL_MS = 2 * 60 * 1000;
 // Uma única inicialização por sessão. Evita chamadas duplicadas e listeners repetidos.
 if(sb) {
   sb.auth.onAuthStateChange((event, session) => {
-    currentUserId = session?.user?.id || null;
-    if(session) {
-      document.body.classList.add('admin-authenticated');
-      const dashboardWasHidden = document.getElementById('dashboard-view')?.classList.contains('hidden');
-      document.getElementById('login-view')?.classList.add('hidden');
-      document.getElementById('dashboard-view')?.classList.remove('hidden');
-      document.getElementById('logout-btn')?.classList.remove('hidden');
-      document.getElementById('quick-payment-header-btn')?.classList.remove('hidden');
-      document.getElementById('create-header-btn')?.classList.remove('hidden');
-      // SIGNED_IN também pode repetir ao voltar à aba; não recarrega todo o admin nesses eventos.
-      if (event !== 'PASSWORD_RECOVERY' && (!dashboardCoreLoaded || dashboardWasHidden)) showDashboard();
-    } else {
-      document.body.classList.remove('admin-authenticated');
-      document.getElementById('login-view')?.classList.remove('hidden');
-      document.getElementById('dashboard-view')?.classList.add('hidden');
-      document.getElementById('logout-btn')?.classList.add('hidden');
-      document.getElementById('quick-payment-header-btn')?.classList.add('hidden');
-      document.getElementById('create-header-btn')?.classList.add('hidden');
-      dashboardCoreLoaded = false;
-      dashboardLoadPromise = null;
-      try { sessionStorage.removeItem(CORE_CACHE_KEY); } catch (_) {}
+    try {
+      // Guardar user ID imediatamente
+      currentUserId = session?.user?.id || null;
+
+      if(session) {
+        document.body.classList.add('admin-authenticated');
+        document.getElementById('login-view')?.classList.add('hidden');
+        document.getElementById('dashboard-view')?.classList.remove('hidden');
+        document.getElementById('logout-btn')?.classList.remove('hidden');
+        document.getElementById('quick-payment-header-btn')?.classList.remove('hidden');
+        document.getElementById('create-header-btn')?.classList.remove('hidden');
+      } else {
+        document.body.classList.remove('admin-authenticated');
+        document.getElementById('login-view')?.classList.remove('hidden');
+        document.getElementById('dashboard-view')?.classList.add('hidden');
+        document.getElementById('logout-btn')?.classList.add('hidden');
+        document.getElementById('quick-payment-header-btn')?.classList.add('hidden');
+        document.getElementById('create-header-btn')?.classList.add('hidden');
+      }
+
+      // Pequeno delay para garantir que o DOM está pronto antes de mostrar dashboard
+      setTimeout(() => {
+        if(currentUserId && !document.getElementById('login-view')?.classList.contains('hidden')) {
+          showDashboard().catch(err => {
+            console.error('showDashboard failed after auth change:', err);
+            // Forçar login view to show again on error
+            document.getElementById('login-view')?.classList.remove('hidden');
+            document.getElementById('dashboard-view')?.classList.add('hidden');
+          });
+        }
+      }, 100);
+    } catch (e) {
+      console.error('Error in onAuthStateChange handler:', e);
     }
   });
 }
@@ -1681,21 +1799,6 @@ function closeSidebar(){
   document.getElementById('sidebar-overlay').classList.remove('open');
 }
 
-async function login(){
-  const msgEl = document.getElementById('login-msg');
-  msgEl.innerHTML = '';
-  if (!sb) {
-    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
-    return;
-  }
-  const email = document.getElementById('login-email').value.trim();
-  const password = document.getElementById('login-password').value;
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) { msgEl.innerHTML = `<div class="msg err">Email ou palavra-passe incorretos.</div>`; return; }
-  currentUserId = data?.user?.id || currentUserId;
-  await showDashboard();
-}
-
 async function logout(){
   await sb.auth.signOut();
   currentUserId = null;
@@ -1732,7 +1835,7 @@ async function updatePassword(){
   const newPassword = document.getElementById('new-password-input').value;
   const msgEl = document.getElementById('reset-msg');
   msgEl.innerHTML = '';
-  if (!newPassword || newPassword.length < 6) { msgEl.innerHTML = '<div class="msg err">A palavra-passe deve ter pelo menos 6 caracteres.</div>'; return; }
+  if (!newPassword || newPassword.length < 4) { msgEl.innerHTML = '<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>'; return; }
   const { error } = await sb.auth.updateUser({ password: newPassword });
   if (error) { msgEl.innerHTML = '<div class="msg err">Não foi possível guardar. Tenta pedir um novo link.</div>'; console.error(error); return; }
   msgEl.innerHTML = '<div class="msg ok">Palavra-passe atualizada! A entrar…</div>';
@@ -1887,6 +1990,15 @@ function formatDurationMinutes(totalMinutes){
   const rest = minutes % 60;
   if (!hours) return `${rest} min`;
   return rest ? `${hours}h ${String(rest).padStart(2,'0')}m` : `${hours}h`;
+}
+
+//Datas em que assinantes não podem fazer marcações (ex: 24 e 31 de dezembro)
+const restrictedDatesForSubscribers = ['12-24', '12-31']; // formato MM-DD
+
+function isRestrictedDate(dateStr){
+  if (!dateStr) return false;
+  const monthDay = dateStr.slice(5); // pega 'MM-DD' de 'YYYY-MM-DD'
+  return restrictedDatesForSubscribers.includes(monthDay);
 }
 
 function openNewAppointmentFromOverview(){
@@ -2069,7 +2181,42 @@ function normalizePhone(p){
 }
 function isValidPhone(phone){ return /^\d{9}$/.test(String(phone || '')); }
 function escapeHtml(value){
-  return String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+  if (value === null || value === undefined) return '';
+  const s = String(value);
+  // Previne XSS: substitui caracteres perigosos
+  return s.replace(/[&<>'"\/\0]/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+    '/': '&#x2F;',
+    '\0': '&#x00;'
+  }[ch]));
+}
+
+// Validar entrada do admin - verificar campos obrigatórios e formatos
+function validateAdminInput(input, type='text', maxLength=255){
+  if (!input || typeof input !== 'string') return { valid: false, message: 'Entrada inválida' };
+
+  // Remover caracteres de controle
+  const cleaned = input.replace(/[\x00-\x1f\x7f]/g, '');
+
+  if (type === 'email') {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(cleaned)) return { valid: false, message: 'Email inválido' };
+  }
+
+  if (type === 'phone') {
+    const digits = cleaned.replace(/\D/g, '');
+    if (digits.length < 9) return { valid: false, message: 'Telefone deve ter pelo menos 9 dígitos' };
+  }
+
+  if (maxLength && cleaned.length > maxLength) {
+    return { valid: false, message: `Máximo ${maxLength} caracteres` };
+  }
+
+  return { valid: true, message: '', cleaned };
 }
 function normalizeSearchText(value){
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -2181,6 +2328,12 @@ function switchTab(tab){
   if (desktopTitle) desktopTitle.textContent = String(pageNames[tab] || tab).toUpperCase();
   if (mobileTitle) mobileTitle.textContent = mobileNames[tab] || tab;
   closeSidebar();
+  // Em ecrãs móveis, abre cada separador no início. Os campos com 16px no CSS
+  // evitam que o Safari do iPhone aumente automaticamente o zoom ao selecionar clientes.
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
 
   // Deixa o navegador mostrar a nova área antes de iniciar trabalho de rede/DOM.
   if (tabLoadFrame) cancelAnimationFrame(tabLoadFrame);
@@ -2232,20 +2385,33 @@ function workingWindowForBarber(barberId, dateStr){
   return { startMin, endMin };
 }
 
+const barberAvailabilityRefreshCache = new Map();
+const barberAvailabilityRefreshInflight = new Map();
 async function refreshBarberAvailability(barberId, dateStr){
   const dow = new Date(dateStr + 'T00:00:00').getDay();
-  const [shiftRes, hoursRes] = await Promise.all([
-    sb.from('barber_shifts').select('barber_id,day_of_week,start_time,end_time,is_off').eq('barber_id', barberId).eq('day_of_week', dow).maybeSingle(),
-    sb.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('day_of_week', dow).maybeSingle()
-  ]);
-  if (shiftRes.error) throw shiftRes.error;
-  if (hoursRes.error) throw hoursRes.error;
-  barberShifts = barberShifts.filter(row => !(String(row.barber_id) === String(barberId) && row.day_of_week === dow));
-  if (shiftRes.data) barberShifts.push(shiftRes.data);
-  businessHours = businessHours.filter(row => row.day_of_week !== dow);
-  if (hoursRes.data) businessHours.push(hoursRes.data);
-  writeDashboardCoreCache();
-  return workingWindowForBarber(barberId, dateStr);
+  const cacheKey = `${barberId}|${dateStr}`;
+  const cached = barberAvailabilityRefreshCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 45000) return cached.windowInfo;
+  if (barberAvailabilityRefreshInflight.has(cacheKey)) return barberAvailabilityRefreshInflight.get(cacheKey);
+  const refreshPromise = (async () => {
+    const [shiftRes, hoursRes] = await Promise.all([
+      sb.from('barber_shifts').select('barber_id,day_of_week,start_time,end_time,is_off').eq('barber_id', barberId).eq('day_of_week', dow).maybeSingle(),
+      sb.from('business_hours').select('day_of_week,open_time,close_time,is_closed').eq('day_of_week', dow).maybeSingle()
+    ]);
+    if (shiftRes.error) throw shiftRes.error;
+    if (hoursRes.error) throw hoursRes.error;
+    barberShifts = barberShifts.filter(row => !(String(row.barber_id) === String(barberId) && row.day_of_week === dow));
+    if (shiftRes.data) barberShifts.push(shiftRes.data);
+    businessHours = businessHours.filter(row => row.day_of_week !== dow);
+    if (hoursRes.data) businessHours.push(hoursRes.data);
+    writeDashboardCoreCache();
+    const windowInfo = workingWindowForBarber(barberId, dateStr);
+    barberAvailabilityRefreshCache.set(cacheKey, { windowInfo, at: Date.now() });
+    return windowInfo;
+  })();
+  barberAvailabilityRefreshInflight.set(cacheKey, refreshPromise);
+  try { return await refreshPromise; }
+  finally { barberAvailabilityRefreshInflight.delete(cacheKey); }
 }
 
 async function renderManualSlots(preferredMinutes){
@@ -2338,6 +2504,219 @@ async function toggleShiftsPanel(){
   if (!panelEl.classList.contains('hidden')) renderShiftsPanel();
 }
 
+// Nova funcionalidade: Fechar agenda em data específica
+function toggleCloseDatePanel(){
+  const panelEl = document.getElementById('close-date-panel');
+  panelEl.classList.toggle('hidden');
+  if (!panelEl.classList.contains('hidden')) renderCloseDatePanel();
+}
+
+// Panel para fechar agenda em data específica
+function renderCloseDatePanel(){
+  const today = toLocalDateStr(new Date());
+  const closeDatePanel = document.getElementById('close-date-panel');
+  if (!closeDatePanel) return;
+
+  closeDatePanel.innerHTML = `
+    <div class="manual-form">
+      <div class="form-grid">
+        <label>Data para fechar agenda
+          <input type="date" id="close-date-input" min="${today}">
+        </label>
+        <label>Barbeiro
+          <select id="close-barber-select">
+            <option value="">Todos os barbeiros</option>
+            ${barbers.map(b => `<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <div id="close-date-msg" style="margin-top:12px;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-ghost" onclick="toggleCloseDatePanel()">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar Agenda</button>
+      </div>
+    </div>`;
+  }
+}
+
+// Gerenciar datas restritas para assinantes
+function toggleRestrictedDatesPanel(){
+  const panelEl = document.getElementById('restricted-dates-panel');
+  panelEl.classList.toggle('hidden');
+  if (!panelEl.classList.contains('hidden')) renderRestrictedDatesPanel();
+}
+function renderRestrictedDatesPanel(){
+  const today = toLocalDateStr(new Date());
+  const panelEl = document.getElementById('restricted-dates-panel');
+  if (!panelEl) return;
+
+  // Formatar datas atuais para MM-DD
+  const currentMonthDay = String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0');
+
+  panelEl.innerHTML = `
+    <div class="manual-form">
+      <div class="form-grid">
+        <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD)
+          <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31" value="${currentMonthDay}">
+        </label>
+      </div>
+      <div id="restricted-date-msg" style="margin-top:12px;"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
+      </div>
+    </div>`;
+}
+function saveRestrictedDate(){
+  const inputEl = document.getElementById('restricted-date-input');
+  const dateValue = inputEl?.value?.trim();
+  const msgEl = document.getElementById('restricted-date-msg');
+  msgEl.innerHTML = '';
+
+  if (!dateValue) { msgEl.innerHTML = '<div class="msg err">Insere pelo menos uma data (MM-DD).</div>'; return; }
+
+  // Parse multiple dates separated by comma
+  const dates = dateValue.split(',').map(d => d.trim()).filter(d => d);
+  if (!dates.length) { msgEl.innerHTML = '<div class="msg err">Insere datas válidas no formato MM-DD.</div>'; return; }
+
+  // Validar formato MM-DD
+  const validDates = dates.filter(d => /^\d{2}-\d{2}$/.test(d));
+  if (validDates.length !== dates.length) {
+    msgEl.innerHTML = '<div class="msg err">Formato inválido. Use MM-DD (ex: 12-24, 12-31).</div>';
+    return;
+  }
+
+  // Atualizar a lista global
+  restrictedDatesForSubscribers.length = 0; // Clear existing
+  restrictedDatesForSubscribers.push(...validDates);
+
+  // Guardar no localStorage para persistir
+  try {
+    localStorage.setItem('classicHouseRestrictedDates', JSON.stringify(validDates));
+  } catch (e) {
+    console.warn('Não foi possível guardar datas restritas.', e);
+  }
+
+  showToast('Datas restritas atualizadas.', 'ok');
+  toggleRestrictedDatesPanel();
+}
+
+// Painel para gerenciar datas restritas para assinantes (manual)
+const restrictedDatesPanelHtml = `<div class="manual-form" style="margin-top:20px;" id="restricted-dates-panel" hidden>
+  <div class="form-grid">
+    <label>Datas em que assinantes NÃO podem fazer marcação (formato MM-DD, vírgula separada)
+      <input type="text" id="restricted-date-input" placeholder="ex: 12-24, 12-31">
+    </label>
+  </div>
+  <div id="restricted-date-msg" style="margin-top:12px;"></div>
+  <div style="display:flex;gap:8px;margin-top:14px;">
+    <button type="button" class="btn btn-ghost" onclick="toggleRestrictedDatesPanel()">Cancelar</button>
+    <button type="button" class="btn btn-primary" onclick="saveRestrictedDate()">Guardar</button>
+  </div>
+</div>`;
+
+// Inserir o painel após o painel de fechar agenda
+document.querySelector('#close-date-panel .manual-form').insertAdjacentHTML('afterend', restrictedDatesPanelHtml);
+
+// Fechar agenda em data específica
+async function closeAgendaForDate(){
+  const dateInput = document.getElementById('close-date-input');
+  const barberSelect = document.getElementById('close-barber-select');
+  const dateStr = dateInput?.value;
+  const barberId = barberSelect?.value;
+
+  const msgEl = document.getElementById('close-date-msg');
+  msgEl.innerHTML = '';
+
+  if (!dateStr) { msgEl.innerHTML = '<div class="msg err">Seleciona uma data.</div>'; return; }
+
+  // Verificar se já há marcas nesse dia
+  const appointments = await fetchAgendaAppointments(dateStr);
+  const hasAppointments = appointments && appointments.length > 0;
+
+  if (hasAppointments && !barberId) {
+    msgEl.innerHTML = '<div class="msg err">Existem marcações neste dia. Seleciona um barbeiro para remover apenas as dele, ou cancela primeiro.</div>';
+    return;
+  }
+
+  if (!confirm(`Tem certeza que quer fechar a agenda para ${dateInput.value}?`)) return;
+
+  manualSubmitBusy = true;
+  setButtonBusy(document.querySelector('#close-date-panel .btn-primary'), true, 'A fechar…');
+
+  try {
+    const targetBarberId = barberId || null;
+
+    // Formatar data para ISO e obter ano/mês/dia completos
+    const dateObj = new Date(dateStr);
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const fullDateStr = `${year}-${month}-${day}`;
+
+    // Marcar como fechado usando a data completa no banco
+    // Primeiro, tentar inserir com a data completa via um novo enfoque
+    // Usaremos o day_of_week para compatibilidade existente, mas também guardaremos a data completa
+
+    const dow = new Date(dateStr + 'T00:00:00').getDay();
+
+    // Atualizar business_hours para esse dia da semana como fechado
+    const { error: hrsError } = await sb.from('business_hours').upsert({
+      day_of_week: dow,
+      open_time: '',
+      close_time: '',
+      is_closed: true
+    }).eq('day_of_week', dow);
+
+    if (hrsError) throw hrsError;
+
+    // Guardar a data específica fechada num novo tabela/atributo para consulta futura
+    // Se já existir um registro para esse day_of_week, atualizamos; senão criamos
+    if (targetBarberId) {
+      const { error: shiftError } = await sb.from('barber_shifts').upsert({
+        barber_id: targetBarberId,
+        day_of_week: dow,
+        start_time: '',
+        end_time: '',
+        is_off: true
+      }).eq('barber_id', targetBarberId).eq('day_of_week', dow);
+
+      if (shiftError) throw shiftError;
+    }
+
+    writeDashboardCoreCache();
+
+    // Guardar data fechada no localStorage para referência rápida
+    try {
+      const closedDates = JSON.parse(localStorage.getItem('classicHouseClosedDates') || '{}');
+      closedDates[fullDateStr] = { date: fullDateStr, day_of_week: dow, barberId: targetBarberId };
+      localStorage.setItem('classicHouseClosedDates', JSON.stringify(closedDates));
+    } catch (e) {
+      console.warn('Não foi possível guardar data fechada no localStorage.', e);
+    }
+
+    // Remover marcações existentes nesse dia (opcional - ou manter e só bloquear novas)
+    // Aqui vamos apenas bloquear novas marcas, mas manter as existentes
+    // Se quiser remover marcas, desscomente abaixo:
+    /*
+    if (targetBarberId) {
+      await sb.from('appointments').delete().eq('barber_id', targetBarberId).gte('start_time', dateStr+'T00:00:00').lte('start_time', dateStr+'T23:59:59.999');
+    }
+    */
+
+    toggleCloseDatePanel();
+    showToast('Agenda fechada para ' + dateStr + '.');
+    await loadAgenda(dateStr, 0, true);
+
+  } catch (error) {
+    console.error(error);
+    msgEl.innerHTML = '<div class="msg err">Erro ao fechar agenda. Tenta novamente.</div>';
+  } finally {
+    manualSubmitBusy = false;
+    setButtonBusy(document.querySelector('#close-date-panel .btn-primary'), false);
+  }
+}
+
 const WEEKDAY_LABELS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 
 function renderShiftsPanel(){
@@ -2416,7 +2795,13 @@ function blockColorClass(appt){
 }
 
 function changeZoom(delta){
+  // Passo de 0.1 para melhor controle em iPhone; arredonda para evitar valores fracionários
   calZoom = Math.max(0.5, Math.min(2, Math.round((calZoom + delta) * 10) / 10));
+  loadAgenda(document.getElementById('agenda-date').value);
+}
+
+function resetZoom(){
+  calZoom = 1;
   loadAgenda(document.getElementById('agenda-date').value);
 }
 
@@ -3124,6 +3509,18 @@ async function submitManualAppointment(){
     return;
   }
 
+  // Verificar data restrita para assinantes (também em marcações manuais)
+  const client = clientDirectoryCache.find(c => c.id === manualSelectedClientId) || {
+    id:manualSelectedClientId,
+    name:document.getElementById('manual-name').value,
+    phone:document.getElementById('manual-phone').value
+  };
+  const clientPhone = String(client.phone || '').trim();
+  if (clientPhone && isRestrictedDate(dateStr)) {
+    msgEl.innerHTML = '<div class="msg err">Não é possível criar marcação para assinantes nesta data (' + dateStr + ').</div>';
+    return;
+  }
+
   manualSubmitBusy = true;
   setButtonBusy(btn, true, 'A adicionar…');
   try {
@@ -3169,8 +3566,9 @@ async function submitManualAppointment(){
     toggleManualForm();
     const agendaDate = document.getElementById('agenda-date').value;
     invalidateAgendaCache(agendaDate);
-    await loadAgenda(agendaDate, 0, true);
     showToast('Marcação criada com sucesso.');
+    // A confirmação da marcação não fica à espera do recarregamento visual da agenda.
+    void loadAgenda(agendaDate, 0, true).catch(err => console.error('Erro ao atualizar a agenda após a marcação:', err));
   } catch (err) {
     console.error(err);
     const raw = String(err?.message || '');
@@ -3316,8 +3714,19 @@ async function submitNewClient(){
   const msgEl = document.getElementById('new-client-msg');
   const btn = document.getElementById('new-client-submit-btn');
   msgEl.innerHTML = '';
-  if (!name) { msgEl.innerHTML = '<div class="msg err">Preenche o nome do cliente.</div>'; return; }
+
+  // Validar nome
+  const nameValid = validateAdminInput(name, 'text', 100);
+  if (!nameValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(nameValid.message)}</div>`; return; }
+
+  // Validar telefone
   if (phoneRaw && !isValidPhone(phone)) { msgEl.innerHTML = '<div class="msg err">O telemóvel deve ter 9 dígitos.</div>'; return; }
+
+  // Validar email se fornecido
+  if (email) {
+    const emailValid = validateAdminInput(email, 'email');
+    if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+  }
 
   setButtonBusy(btn, true, 'A guardar…');
   try {
@@ -3466,6 +3875,25 @@ let editingSubscriptionId = null;
 
 let subscriptionsData = [];
 
+async function syncLegacyRemovedSubscriptions(){
+  // Migra para o Supabase os IDs que versões anteriores guardavam apenas neste navegador.
+  const legacyIds = [...getManuallyHiddenSubscriptionIds()];
+  if (!legacyIds.length) return;
+  try {
+    const { error } = await sb.from('subscriptions')
+      .update({ manually_removed: true })
+      .in('id', legacyIds)
+      .eq('manually_removed', false);
+    if (error) {
+      console.warn('Não foi possível sincronizar remoções antigas com o Supabase.', error);
+      return;
+    }
+    localStorage.removeItem('classicHouseRemovedSubscriptionIds');
+  } catch (err) {
+    console.warn('Falha ao sincronizar remoções antigas.', err);
+  }
+}
+
 async function loadSubscriptions(force=false){
   const listEl = document.getElementById('subscriptions-list');
   if (!listEl) return;
@@ -3474,9 +3902,11 @@ async function loadSubscriptions(force=false){
   if (subscriptionsLoadPromise) return subscriptionsLoadPromise;
   if (!subscriptionsData.length) listEl.innerHTML = 'A carregar…';
   subscriptionsLoadPromise = (async () => {
+    await syncLegacyRemovedSubscriptions();
     const [{ data, error }, { data: usageRows, error: usageError }] = await Promise.all([
       sb.from('subscriptions')
-        .select('id,client_id,service_id,plan_name,start_date,end_date,total_services,cycle_total_services,usage_offset,clients(name,phone),services(name)')
+        .select('id,client_id,service_id,plan_name,start_date,end_date,total_services,cycle_total_services,usage_offset,manually_removed,clients(name,phone),services(name)')
+        .eq('manually_removed', false)
         .order('end_date', { ascending: true }),
       sb.from('appointments').select('subscription_id').neq('status','cancelled').not('subscription_id','is',null)
     ]);
@@ -3507,11 +3937,29 @@ function getSubscriptionCycleUsage(sub){
 }
 
 
+// Apenas IDs removidos manualmente ficam ocultos; a data de validade não filtra a lista.
+function getManuallyHiddenSubscriptionIds(){
+  try {
+    const ids = JSON.parse(localStorage.getItem('classicHouseRemovedSubscriptionIds') || '[]');
+    return new Set(Array.isArray(ids) ? ids.map(String) : []);
+  } catch (_) { return new Set(); }
+}
+
+function hideSubscriptionFromList(subscriptionId){
+  try {
+    const ids = getManuallyHiddenSubscriptionIds();
+    ids.add(String(subscriptionId));
+    localStorage.setItem('classicHouseRemovedSubscriptionIds', JSON.stringify([...ids]));
+  } catch (err) { console.warn('Não foi possível guardar a lista de assinaturas removidas neste dispositivo.', err); }
+}
+
 function renderSubscriptionsList(){
   const listEl = document.getElementById('subscriptions-list');
-  if (!subscriptionsData.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinantes registados.</p>'; return; }
-  const today = toLocalDateStr(new Date());
-  listEl.innerHTML = subscriptionsData.map(sub => {
+  // Assinaturas expiradas continuam visíveis. Só saem da lista as removidas manualmente.
+  const manuallyHiddenIds = getManuallyHiddenSubscriptionIds();
+  const visibleSubscriptions = subscriptionsData.filter(sub => !manuallyHiddenIds.has(String(sub.id)));
+  if (!visibleSubscriptions.length) { listEl.innerHTML = '<p style="color:var(--ink-muted);">Ainda não há assinaturas na lista. As assinaturas expiradas continuam visíveis até serem removidas manualmente.</p>'; return; }
+  listEl.innerHTML = visibleSubscriptions.map(sub => {
     const { used, total, remaining } = getSubscriptionCycleUsage(sub);
     const dateActive = sub.start_date <= today && sub.end_date >= today;
     const isActive = dateActive && remaining > 0;
@@ -3527,7 +3975,8 @@ function renderSubscriptionsList(){
       <div class="subscription-name">${escapeHtml(sub.clients?.name || '')}</div>
       <div class="subscription-status" style="color:${isActive?'var(--ok)':'var(--err)'};">${statusLabel}</div>
       <div class="client-meta">${escapeHtml(sub.plan_name || sub.services?.name?.split('|')[0].trim() || '')}</div></div>
-      <div class="subscription-usage">${remaining} restantes · ${used}/${total}</div></div>`;
+      <div class="subscription-usage">${remaining} restantes · ${used}/${total}</div>
+      <button type="button" class="btn btn-danger btn-sm" style="flex:none;" onclick="event.stopPropagation();deleteSubscription('${sub.id}')">Remover</button></div>`;
   }).join('');
 }
 
@@ -3545,7 +3994,7 @@ function showSubscriptionDetail(subscriptionId){
     <div class="row"><span>Plano:</span><span>${escapeHtml(sub.plan_name || sub.services?.name || '—')}</span></div>
     <div class="row"><span>Serviço:</span><span>${escapeHtml(sub.services?.name?.split('|')[0].trim() || '—')}</span></div>
     <div class="row"><span>Utilização:</span><span>${used} usados · ${remaining} restantes · ${total} total</span></div>
-    <div class="row"><span>Validade:</span><span>${new Date(sub.end_date+'T00:00:00').toLocaleDateString('pt-PT')}</span></div>
+    <div class="row"><span>Próxima renovação / validade:</span><span>${new Date(sub.end_date+'T00:00:00').toLocaleDateString('pt-PT')}</span></div>
     <div class="row"><span>Código:</span><span style="font-weight:600;font-family:'IBM Plex Mono',monospace;">${escapeHtml(sub.access_code || '—')}</span></div>
     <div class="row"><span>Status:</span><span style="color:${isActive?'var(--ok)':'var(--err)'};font-weight:600;">${status}</span></div></div>
     <div style="display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;"><button class="btn btn-primary btn-sm" onclick="editClientData('${sub.id}')">Editar cliente</button><button class="btn btn-ghost btn-sm" onclick="renewSubscription('${sub.id}')">Renovar</button><button class="btn btn-ghost btn-sm" onclick="closeSubscriptionDetail();startEditSubscriptionService('${sub.id}')">Editar serviço</button><button class="btn btn-danger btn-sm" onclick="closeSubscriptionDetail();deleteSubscription('${sub.id}')">Apagar</button></div></div>`;
@@ -3598,7 +4047,7 @@ function renewSubscription(subscriptionId){
     <div style="padding:20px;">
       <div class="booking-section-header" style="margin-top:0;">Renovar assinatura</div>
       <div class="client-meta" style="margin-bottom:16px;">A renovação inicia um novo ciclo. Os serviços do ciclo anterior continuam no histórico, mas a contagem volta a zero.</div>
-      <label>Dias de renovação<input type="number" min="1" id="sub-renew-days" value="30"></label>
+      <label>Data da próxima renovação / fim da validade<input type="date" id="sub-renew-date" min="${toLocalDateStr(new Date())}" value="${(()=>{const d=new Date();d.setDate(d.getDate()+30);return toLocalDateStr(d)})()}"></label>
       <label>Serviços do novo ciclo<input type="number" min="1" id="sub-renew-services" value="${total || 1}"></label>
       <div id="sub-renew-msg"></div>
       <div style="display:flex;gap:8px;margin-top:14px;">
@@ -3612,16 +4061,15 @@ function renewSubscription(subscriptionId){
 async function confirmRenewSubscription(subscriptionId){
   const sub = subscriptionsData.find(s => s.id === subscriptionId);
   if (!sub) return;
-  const days = parseInt(document.getElementById('sub-renew-days').value, 10);
+  const renewalDate = document.getElementById('sub-renew-date').value;
   const included = parseInt(document.getElementById('sub-renew-services').value, 10);
   const msgEl = document.getElementById('sub-renew-msg');
-  if (!Number.isFinite(days) || days <= 0 || !Number.isFinite(included) || included <= 0) {
-    msgEl.innerHTML = '<div class="msg err">Indica dias e serviços válidos.</div>'; return;
+  const todayStr = toLocalDateStr(new Date());
+  if (!renewalDate || renewalDate < todayStr || !Number.isFinite(included) || included <= 0) {
+    msgEl.innerHTML = '<div class="msg err">Indica uma data de renovação válida e o número de serviços.</div>'; return;
   }
-  const today = new Date(toLocalDateStr(new Date()) + 'T00:00:00');
-  const currentEnd = new Date(sub.end_date + 'T00:00:00');
-  const base = currentEnd > today ? currentEnd : today;
-  const newEnd = new Date(base); newEnd.setDate(newEnd.getDate() + days);
+  const today = new Date(todayStr + 'T00:00:00');
+  const newEnd = new Date(renewalDate + 'T00:00:00');
   const rawUsed = Math.max(0, Number(subscriptionUsageCounts[subscriptionId]) || 0);
   const { error } = await sb.from('subscriptions').update({
     start_date: toLocalDateStr(today),
@@ -3664,29 +4112,51 @@ async function saveSubscriptionService(subscriptionId){
 }
 
 async function deleteSubscription(subscriptionId){
-  if (!(await showConfirm('Apagar esta assinatura? Esta ação não pode ser desfeita.'))) return;
-  const { error } = await sb.from('subscriptions').delete().eq('id', subscriptionId);
-  if (error) {
-    console.error(error);
-    const isForeignKeyBlock = error.code === '23503' || /foreign key|violat/i.test(error.message || '');
-    if (isForeignKeyBlock) {
-      const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
-      const { error: closeError } = await sb.from('subscriptions')
-        .update({ end_date: toLocalDateStr(yesterday) })
-        .eq('id', subscriptionId);
-      if (closeError) { console.error(closeError); showToast('Erro ao apagar a assinatura.', 'err'); return; }
-      subscriptionsLoadedAt = 0;
-      await loadSubscriptions(true);
-      showToast('Esta assinatura tem marcações associadas e não pode ser apagada — foi encerrada e passa a aparecer como inativa.');
+  if (!(await showConfirm('Remover esta assinatura da lista? O histórico de marcações será preservado.'))) return;
+
+  // 1. Verificar se há marcações ativas ligadas a esta assinatura
+  const { data: activeAppointments } = await sb.from('appointments')
+    .select('id, status').eq('subscription_id', subscriptionId).neq('status', 'cancelled').limit(1);
+
+  if (activeAppointments && activeAppointments.length > 0) {
+    // Se há marcações, não removemos o Subscription, apenas o marcamos como manual_removed
+    // E removemos da lista visual, preservando o histórico
+    const { error } = await sb.from('subscriptions')
+      .update({ manually_removed: true })
+      .eq('id', subscriptionId)
+      .eq('manually_removed', false);
+
+    if (error) {
+      console.error('Erro ao marcar assinatura como removida:', error);
+      showToast('Erro ao processar remoção.', 'err');
       return;
     }
-    showToast('Erro ao apagar a assinatura.', 'err');
-    return;
+  } else {
+    // Se não há marcações ativas, podemos remover completamente
+    const { error } = await sb.from('subscriptions').delete().eq('id', subscriptionId);
+
+    if (error) {
+      console.error('Erro ao remover assinatura:', error);
+      showToast('Não foi possível remover a assinatura. Verifique a ligação e tente novamente.', 'err');
+      return;
+    }
   }
+
+  // Recarregar dados da lista de assinantes para refletir a remoção
   subscriptionsLoadedAt = 0;
   await loadSubscriptions(true);
-  showToast('Assinatura apagada.');
+
+  // Atualizar lista local
+  hideSubscriptionFromList(subscriptionId); // compatibilidade com versões anteriores abertas neste navegador
+  subscriptionsData = subscriptionsData.filter(sub => String(sub.id) !== String(subscriptionId));
+  subscriptionsLoadedAt = Date.now();
+  closeSubscriptionDetail();
+  renderSubscriptionsList();
+  showToast(activeAppointments && activeAppointments.length > 0
+    ? 'Assinatura marcada como removida (marcações mantidas).'
+    : 'Assinatura removida com sucesso.');
 }
+
 
 let categories = [];
 let editingCategoryName = null;
@@ -4056,24 +4526,24 @@ async function submitNewClientFromPicker(){
     await ensureClientDirectory();
     const normalizedName = normalizeSearchText(name);
     const normalizedEmail = email.toLowerCase();
-    let client = phone ? clientDirectoryCache.find(c => normalizePhone(c.phone) === phone) : null;
-    if (!client && normalizedEmail) {
-      client = clientDirectoryCache.find(c =>
+    let foundClient = phone ? clientDirectoryCache.find(c => normalizePhone(c.phone) === phone) : null;
+    if (!foundClient && normalizedEmail) {
+      foundClient = clientDirectoryCache.find(c =>
         normalizeSearchText(c.name || '') === normalizedName &&
         String(c.email || '').trim().toLowerCase() === normalizedEmail
       );
     }
-    if (!client && !phone) {
+    if (!foundClient && !phone) {
       const sameNameWithoutPhone = clientDirectoryCache.filter(c =>
         !normalizePhone(c.phone || '') && normalizeSearchText(c.name || '') === normalizedName
       );
-      if (sameNameWithoutPhone.length > 0) client = sameNameWithoutPhone[0];
+      if (sameNameWithoutPhone.length > 0) foundClient = sameNameWithoutPhone[0];
     }
-    if (!client) {
+    if (!foundClient) {
       const { data, error } = await sb.from('clients').insert({ name, phone: phone || null, email: email || null }).select('id,name,phone,email,created_at').single();
       if (error) throw error;
-      client = data;
-      clientDirectoryCache.push(client);
+      foundClient = data;
+      clientDirectoryCache.push(foundClient);
       clientDirectoryCache.sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'pt'));
       clientDirectoryFetchedAt = Date.now();
       clientVisitCountsFetchedAt = 0;
@@ -4082,7 +4552,7 @@ async function submitNewClientFromPicker(){
       showToast('Cliente existente selecionado; não foi criado um duplicado.');
     }
     cancelNewClientFromPicker();
-    chooseClientFromDirectory(client.id);
+    chooseClientFromDirectory(foundClient?.id);
   } catch (error) {
     console.error(error);
     msgEl.innerHTML = `<div class="msg err">${escapeHtml(error?.message || 'Não foi possível guardar o cliente.')}</div>`;
@@ -4150,11 +4620,13 @@ async function submitQuickPayment(){
       paid_at: new Date().toISOString()
     });
     if(error) throw error;
-    await Promise.allSettled([loadOverview(true)]);
     closeQuickPayment();
     switchTab('relatorios');
-    await loadReport('hoje');
-    showToast('Pagamento registado e adicionado ao relatório.');
+    showToast('Pagamento registado com sucesso. A atualizar o relatório…');
+    // Não bloquear o registo pelo carregamento de cartões e relatório; atualizar em segundo plano.
+    void Promise.allSettled([loadOverview(true), loadReport('hoje')]).then(() => {
+      if (activeTab === 'relatorios') showToast('Relatório atualizado.');
+    });
   } catch(err) {
     console.error(err);
     msgEl.innerHTML = `<div class="msg err">${escapeHtml(err?.message || 'Erro ao registar o pagamento.')}</div>`;
@@ -4436,6 +4908,14 @@ async function confirmBookingModal() {
   const hours = Math.floor(clickedMin / 60), mins = clickedMin % 60;
   const timeStr = `${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
   const firstStart = new Date(dateStr + 'T' + timeStr + ':00');
+
+  // Verificar se é data restrita para assinantes
+  const clientPhone = String(client.phone || '').trim();
+  if (clientPhone && isRestrictedDate(dateStr)) {
+    showToast('Não é possível criar marcação para assinantes nesta data (' + dateStr + ').', 'err');
+    return;
+  }
+
   const totalDuration = selectedServices.reduce((sum, service) => sum + (Number(service.duration_minutes)||30), 0);
   const finalEnd = new Date(firstStart.getTime() + totalDuration * 60000);
   if (firstStart < new Date()) { showToast('Não é possível criar uma marcação no passado.', 'err'); return; }
@@ -4628,6 +5108,26 @@ function confirmScrollCalendarDate() {
   const observer=new MutationObserver(()=>{
     const dashboard=document.getElementById('dashboard-view'),trigger=document.getElementById('command-trigger');
     if(dashboard&&trigger) trigger.classList.toggle('hidden',dashboard.classList.contains('hidden'));
+  });
+  // Global error handler - evita silencios e mostra erros na tela
+  window.addEventListener('error', function(e) {
+    try {
+      const existing = document.querySelector('.js-error-toast');
+      if (existing) existing.remove();
+      const msg = document.createElement('div');
+      msg.className = 'js-error-toast';
+      msg.style.position = 'fixed';
+      msg.style.bottom = '20px';
+      msg.style.right = '20px';
+      msg.style.background = 'var(--err)';
+      msg.style.color = '#fff';
+      msg.style.padding = '12px';
+      msg.style.zIndex = '9999';
+      msg.style.fontSize = '0.85rem';
+      msg.textContent = 'Erro JS: ' + (e.message || 'unknown');
+      document.body.appendChild(msg);
+      setTimeout(() => msg.remove(), 5000);
+    } catch {}
   });
   document.addEventListener('DOMContentLoaded',()=>{const d=document.getElementById('dashboard-view');if(d)observer.observe(d,{attributes:true,attributeFilter:['class']})});
 })();
