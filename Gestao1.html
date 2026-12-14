@@ -484,6 +484,8 @@ label input,label select,label textarea{margin-top:6px}
 .cal-column:last-child{border-right:none}
 .cal-column.barber-bruno{background-color:#fbfdff}
 .cal-column.barber-joao{background-color:#fbfefd}
+.cal-column.is-date-closed::after{content:"AGENDA FECHADA";position:absolute;inset:0;z-index:4;display:flex;justify-content:center;align-items:flex-start;padding:12px 4px;background:repeating-linear-gradient(45deg,rgba(185,55,55,.10),rgba(185,55,55,.10) 8px,rgba(185,55,55,.04) 8px,rgba(185,55,55,.04) 16px);color:#9e3030;font-size:.68rem;font-weight:800;letter-spacing:.04em;text-align:center;pointer-events:none}
+.agenda-rule-banner{position:relative;z-index:12;margin:0 0 10px;padding:11px 14px;border:1px solid #edc979;border-radius:12px;background:#fff9e8;color:#684c0b;font-size:.82rem;font-weight:700;line-height:1.45}
 .cal-offshift{
   position:absolute;left:0;right:0;z-index:1;pointer-events:none;
   background:repeating-linear-gradient(45deg,rgba(20,24,40,.05),rgba(20,24,40,.05) 7px,rgba(20,24,40,.02) 7px,rgba(20,24,40,.02) 14px);
@@ -1635,7 +1637,7 @@ let editSelectedSlot = null;
 let currentAgendaDateStr = null;
 const agendaCache = new Map();
 const agendaInflight = new Map();
-const AGENDA_CACHE_TTL_MS = 15000;
+const AGENDA_CACHE_TTL_MS = 45000;
 let agendaSwipeBusy = false;
 let swipeState = null;
 let suppressCalendarClickUntil = 0;
@@ -1740,7 +1742,7 @@ if(sb) {
 
 const CAL_START_HOUR = 8;
 const CAL_END_HOUR = 20;
-let calZoom = 1;
+let calZoom = window.matchMedia('(max-width:760px)').matches ? 1.25 : 1;
 
 
 
@@ -1897,8 +1899,9 @@ async function showDashboard(){
       }
     }
 
-    try { await loadAgendaDateRules(true); }
-    catch (ruleError) { console.error('Tabela agenda_date_rules indisponível. Aplica a migração SQL fornecida.', ruleError); }
+    loadAgendaDateRules(true).then(() => refreshVisibleAgendaRules()).catch(ruleError => {
+      console.error('Não foi possível carregar as regras agenda_date_rules.', ruleError);
+    });
 
     document.documentElement.style.setProperty('--n-barbers', Math.max(barbers.length, 1));
     renderLegend();
@@ -2009,7 +2012,7 @@ function formatDurationMinutes(totalMinutes){
 let agendaDateRules = [];
 let agendaDateRulesLoadedAt = 0;
 let agendaDateRulesLoadPromise = null;
-const DATE_RULES_CACHE_TTL_MS = 30000;
+const DATE_RULES_CACHE_TTL_MS = 45000;
 
 async function loadAgendaDateRules(force=false){
   if (!sb) throw new Error('Supabase indisponível.');
@@ -2032,6 +2035,34 @@ function isDateClosed(dateStr, barberId=null){
   if(!dateStr) return false;
   return agendaDateRules.some(rule=>rule.rule_type==='closed' && rule.rule_date===dateStr && (!rule.barber_id || !barberId || String(rule.barber_id)===String(barberId)));
 }
+function renderAgendaRuleIndicators(dateStr,areaEl=document.getElementById('calendar-area')){
+  if(!areaEl)return;
+  areaEl.querySelectorAll('.agenda-rule-banner').forEach(el=>el.remove());
+  const closedRules=agendaDateRules.filter(rule=>rule.rule_type==='closed'&&rule.rule_date===dateStr);
+  const globalClosed=closedRules.some(rule=>!rule.barber_id);
+  const closedNames=closedRules.filter(rule=>rule.barber_id).map(rule=>barbers.find(b=>String(b.id)===String(rule.barber_id))?.name||'Barbeiro');
+  areaEl.querySelectorAll('.cal-column').forEach(col=>{
+    const closed=isDateClosed(dateStr,col.dataset.barberId);
+    col.classList.toggle('is-date-closed',closed);
+    col.setAttribute('aria-disabled',closed?'true':'false');
+    const name=col.dataset.barberName||'barbeiro';
+    col.setAttribute('aria-label',closed?`Agenda fechada para ${name}`:`Selecionar horário para ${name}`);
+  });
+  const notes=[];
+  if(globalClosed) notes.push('Agenda encerrada nesta data.');
+  else if(closedNames.length) notes.push(`Agenda fechada para: ${[...new Set(closedNames)].join(', ')}.`);
+  if(isRestrictedDate(dateStr)) notes.push('Marcações de assinantes bloqueadas nesta data.');
+  if(notes.length){
+    const banner=document.createElement('div');
+    banner.className='agenda-rule-banner';
+    banner.textContent=notes.join(' ');
+    areaEl.insertBefore(banner,areaEl.firstChild);
+  }
+}
+function refreshVisibleAgendaRules(){
+  const area=document.getElementById('calendar-area');
+  if(currentAgendaDateStr&&area?.dataset.renderedDate===currentAgendaDateStr) renderAgendaRuleIndicators(currentAgendaDateStr,area);
+}
 async function saveAgendaDateRule(ruleType,dateStr,barberId=null){
   const keyBarber=barberId||null;
   const existing=agendaDateRules.find(rule=>rule.rule_type===ruleType && rule.rule_date===dateStr && (rule.barber_id||null)===keyBarber);
@@ -2040,12 +2071,14 @@ async function saveAgendaDateRule(ruleType,dateStr,barberId=null){
   if(error) throw error;
   agendaDateRulesLoadedAt=0;
   await loadAgendaDateRules(true);
+  refreshVisibleAgendaRules();
 }
 async function removeAgendaDateRule(ruleId){
   const {error}=await sb.from('agenda_date_rules').delete().eq('id',ruleId);
   if(error) throw error;
   agendaDateRules=agendaDateRules.filter(rule=>String(rule.id)!==String(ruleId));
   agendaDateRulesLoadedAt=Date.now();
+  refreshVisibleAgendaRules();
 }
 async function isActiveSubscriber(clientId,dateStr){
   if(!clientId) return false;
@@ -2394,7 +2427,7 @@ function switchTab(tab){
     tabLoadFrame = 0;
     if (activeTab !== tab) return;
     if (tab === 'overview') loadOverview().catch(() => {});
-    if (tab === 'datas') loadAgendaDateRules(true).then(() => { renderCloseDatePanel(); renderRestrictedDatesPanel(); }).catch(error => {
+    if (tab === 'datas') loadAgendaDateRules().then(() => { renderCloseDatePanel(); renderRestrictedDatesPanel(); }).catch(error => {
       console.error('Não foi possível carregar as datas especiais:', error);
       const message='<div class="msg err">Não foi possível carregar as regras de datas. Confirma se a migração SQL foi executada no projeto Supabase correto.</div>';
       ['close-date-panel','restricted-dates-panel'].forEach(id => { const el=document.getElementById(id); if(el) el.innerHTML=message; });
@@ -2608,7 +2641,7 @@ async function closeAgendaForDate(){
   try{
     await saveAgendaDateRule('closed',dateStr,barberId);
     renderCloseDatePanel();
-    if(currentAgendaDateStr===dateStr) await loadAgenda(dateStr,0,true);
+    refreshVisibleAgendaRules();
     showToast('Agenda fechada para '+new Date(dateStr+'T00:00:00').toLocaleDateString('pt-PT')+'.');
   }catch(err){console.error(err);msg.innerHTML='<div class="msg err">Não foi possível guardar. Confirma a migração agenda_date_rules no Supabase.</div>';}
   finally{setButtonBusy(btn,false);}
@@ -2696,7 +2729,7 @@ function changeZoom(delta){
 }
 
 function resetZoom(){
-  calZoom = 1;
+  calZoom = window.matchMedia('(max-width:760px)').matches ? 1.25 : 1;
   loadAgenda(document.getElementById('agenda-date').value);
 }
 
@@ -2902,6 +2935,7 @@ async function loadAgenda(dateStr, transitionDir = 0, force=false){
     areaEl.innerHTML = buildMobileAgenda(data, dateStr);
     areaEl.dataset.renderedDate = dateStr;
     areaEl.classList.remove('is-loading');
+    renderAgendaRuleIndicators(dateStr,areaEl);
     document.getElementById('appt-detail-area').innerHTML = '';
     areaEl.querySelectorAll('[data-appointment-id]').forEach(card => {
       card.addEventListener('click', () => {
@@ -2919,6 +2953,7 @@ async function loadAgenda(dateStr, transitionDir = 0, force=false){
   areaEl.innerHTML = buildCalendarSkeleton(dateStr);
   areaEl.dataset.renderedDate = dateStr;
   areaEl.classList.remove('is-loading');
+  renderAgendaRuleIndicators(dateStr,areaEl);
   document.getElementById('appt-detail-area').innerHTML = '';
 
   const newScroll = areaEl.querySelector('.cal-scroll');
@@ -2940,6 +2975,7 @@ async function loadAgenda(dateStr, transitionDir = 0, force=false){
     col.addEventListener('click', (e) => {
       if (Date.now() < suppressCalendarClickUntil) return;
       const barberId = col.dataset.barberId;
+      if(isDateClosed(dateStr,barberId)) { showToast('Agenda fechada para este barbeiro nesta data.','err'); return; }
       const rect = col.getBoundingClientRect();
       const clickY = e.clientY - rect.top;
       const minutesFromStart = clickY / pxPerMin;
