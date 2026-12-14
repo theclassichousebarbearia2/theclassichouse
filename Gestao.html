@@ -4991,6 +4991,26 @@ function confirmScrollCalendarDate() {
     const dashboard=document.getElementById('dashboard-view'),trigger=document.getElementById('command-trigger');
     if(dashboard&&trigger) trigger.classList.toggle('hidden',dashboard.classList.contains('hidden'));
   });
+  // Global error handler - evita silencios e mostra erros na tela
+  window.addEventListener('error', function(e) {
+    try {
+      const existing = document.querySelector('.js-error-toast');
+      if (existing) existing.remove();
+      const msg = document.createElement('div');
+      msg.className = 'js-error-toast';
+      msg.style.position = 'fixed';
+      msg.style.bottom = '20px';
+      msg.style.right = '20px';
+      msg.style.background = 'var(--err)';
+      msg.style.color = '#fff';
+      msg.style.padding = '12px';
+      msg.style.zIndex = '9999';
+      msg.style.fontSize = '0.85rem';
+      msg.textContent = 'Erro JS: ' + (e.message || 'unknown');
+      document.body.appendChild(msg);
+      setTimeout(() => msg.remove(), 5000);
+    } catch {}
+  });
   document.addEventListener('DOMContentLoaded',()=>{const d=document.getElementById('dashboard-view');if(d)observer.observe(d,{attributes:true,attributeFilter:['class']})});
 })();
 </script>
