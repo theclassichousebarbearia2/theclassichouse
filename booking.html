@@ -129,6 +129,12 @@ input:focus{outline:2px solid rgba(184,138,67,.18);border-color:var(--gold)}
 .day .num{font:600 23px "Fraunces",Georgia,serif;margin:2px 0}
 .day.active{background:var(--black);border-color:var(--black);color:#fff}
 .day.active .dow,.day.active .mon{color:var(--gold2)}
+.day:disabled{opacity:.55;cursor:not-allowed;background:#f3f0ea;color:#736c61}
+.day.unavailable .day-state{color:#a3483f}
+.day.needs-confirmation .day-state{color:#9a6a20}
+.day-state{min-height:10px;margin-top:3px;font-size:7px;line-height:1.2;font-weight:800;text-transform:uppercase}
+.availability-help{margin:0 0 6px;color:var(--muted);font-size:10px;line-height:1.45}
+.sub-verify-link{margin:0 0 12px;padding:0;border:0;background:none;color:var(--gold);font:700 10px "IBM Plex Sans",system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .note{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--muted);font-size:11px;margin-bottom:8px}
 .pill{padding:6px 9px;border:1px solid var(--line);border-radius:99px;background:#fff;font-size:8px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;white-space:nowrap}
 .time-title{font-size:23px;margin:20px 0 8px}
@@ -437,6 +443,8 @@ img,video{max-width:100%}
     <div class="eyebrow">Passo 3 de 4</div>
     <h2 class="section-title">Escolhe o dia</h2>
     <div class="note"><span id="date-hint">Escolhe o dia da tua visita</span><span class="pill">Tempo real</span></div>
+    <p class="availability-help" id="date-rules-status">A verificar datas especiais…</p>
+    <button class="sub-verify-link" type="button" onclick="openSubscriberVerification()">Sou assinante · verificar conta</button>
     <div id="day-strip" class="day-strip"></div>
     <label>Outra data<input type="date" id="date-input"></label>
     <h3 class="time-title">Horários disponíveis</h3>
@@ -479,7 +487,7 @@ const SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 const sb=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 const NTFY_TOPIC="theclassichouse-marcacoes-2026";
 
-const state={services:[],categories:[],barbers:[],hours:[],barberShifts:[],selectedService:null,selectedBarber:null,selectedDate:null,selectedSlot:null};
+const state={services:[],categories:[],barbers:[],hours:[],barberShifts:[],dateRules:[],dateRulesLoaded:false,dateRulesFetchedAt:0,selectedService:null,selectedBarber:null,selectedDate:null,selectedSlot:null,verifiedSubscriberPhone:null,subscriberStartDate:null,subscriberEndDate:null,confirmedNonSubscriber:false};
 
 function euro(v){return v==null?"a confirmar":`€ ${Number(v).toFixed(0)}`}
 function fmtDuration(v){v=Number(v)||0;return v>=60?`${(v/60).toFixed(v%60===0?0:1)} h`:`${v} min`}
@@ -488,11 +496,71 @@ function timeStrToMinutes(t){const [h,m]=String(t).slice(0,5).split(":").map(Num
 function minutesToTimeStr(n){return `${String(Math.floor(n/60)).padStart(2,"0")}:${String(n%60).padStart(2,"0")}`}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
 function normalizePhone(v){return String(v||"").replace(/\D/g,"").slice(-9)}
+async function refreshDateRules(force=false){
+  if(!force&&state.dateRulesLoaded&&Date.now()-state.dateRulesFetchedAt<10000)return state.dateRules;
+  const {data,error}=await sb.rpc("get_public_agenda_date_rules");
+  if(error){state.dateRulesLoaded=false;refreshDayStripAvailability();throw error}
+  state.dateRules=data||[];state.dateRulesLoaded=true;state.dateRulesFetchedAt=Date.now();
+  return state.dateRules;
+}
+function isDateClosed(date,barberId=null){
+  return !!date&&state.dateRules.some(r=>r.rule_type==="closed"&&r.rule_date===date&&(!r.barber_id||(barberId&&String(r.barber_id)===String(barberId))));
+}
+function hasSubscriberDateRestriction(date){
+  return !!date&&state.dateRules.some(r=>r.rule_type==="subscriber_restricted"&&r.rule_date===date);
+}
+function isSubscriberDateRestricted(date){
+  if(!date||!state.verifiedSubscriberPhone)return false;
+  if(state.subscriberStartDate&&date<state.subscriberStartDate)return false;
+  if(state.subscriberEndDate&&date>state.subscriberEndDate)return false;
+  return state.dateRules.some(r=>r.rule_type==="subscriber_restricted"&&r.rule_date===date);
+}
+function dateBlockReason(date,barberId=null){
+  if(isDateClosed(date,barberId))return "Fechado";
+  if(isSubscriberDateRestricted(date))return "Indisponível para assinantes";
+  return "";
+}
+function refreshDayStripAvailability(){
+  const strip=document.getElementById("day-strip");if(!strip)return;
+  const status=document.getElementById("date-rules-status");
+  if(status)status.textContent=state.dateRulesLoaded?"És assinante? Verifica a tua conta acima antes de escolher o dia. As datas restritas deixam de aparecer para a tua assinatura.":"A verificar datas especiais. As opções de marcação ficam bloqueadas até confirmar as regras.";
+  strip.querySelectorAll(".day").forEach(button=>{
+    const date=button.dataset.date;
+    const ids=state.selectedBarber?[state.selectedBarber]:state.barbers.map(b=>b.id);
+    const globalClosed=isDateClosed(date,null)&&state.dateRules.some(r=>r.rule_type==="closed"&&r.rule_date===date&&!r.barber_id);
+    const closedForAll=ids.length>0&&ids.every(id=>isDateClosed(date,id));
+    const memberBlocked=isSubscriberDateRestricted(date);
+    const needsSubscriberChoice=hasSubscriberDateRestriction(date)&&!memberBlocked&&!state.confirmedNonSubscriber;
+    const reason=!state.dateRulesLoaded?"A verificar":globalClosed||closedForAll?"Fechado":memberBlocked?"Assinantes":needsSubscriberChoice?"Confirmar":"";
+    const disabled=!state.dateRulesLoaded||globalClosed||closedForAll||memberBlocked;
+    button.disabled=disabled;
+    button.classList.toggle("unavailable",disabled);
+    button.classList.toggle("needs-confirmation",needsSubscriberChoice);
+    button.setAttribute("aria-disabled",disabled?"true":"false");
+    button.title=reason||"Selecionar data";
+    const stateLabel=button.querySelector(".day-state");if(stateLabel)stateLabel.textContent=reason;
+  });
+}
+function openSubscriberVerification(){
+  const panel=document.getElementById("my-sub-panel");if(panel){panel.classList.remove("hidden");panel.scrollIntoView({behavior:"smooth",block:"center"})}
+}
+function continueAsNonSubscriber(){
+  if(isSubscriberDateRestricted(state.selectedDate)){renderSlots();return}
+  state.confirmedNonSubscriber=true;renderSlots();
+}
+function clearSubscriberVerification(){
+  state.verifiedSubscriberPhone=null;state.subscriberStartDate=null;state.subscriberEndDate=null;state.confirmedNonSubscriber=false;
+  refreshDayStripAvailability();
+  const result=document.getElementById("my-sub-results");
+  if(result)result.insertAdjacentHTML("beforeend",'<div class="msg ok">Verificação removida. As datas voltaram a estar disponíveis.</div>');
+  if(state.selectedDate)renderSlots();
+}
 
 function toggleMyBookings(){document.getElementById("my-bookings-panel").classList.toggle("hidden")}
 function toggleMySubscription(){document.getElementById("my-sub-panel").classList.toggle("hidden")}
 
 async function lookupMySubscription(){
+  state.verifiedSubscriberPhone=null;state.subscriberStartDate=null;state.subscriberEndDate=null;state.confirmedNonSubscriber=false;refreshDayStripAvailability();
   const phone=normalizePhone(document.getElementById("sub-phone-input").value);
   const code=document.getElementById("sub-code-input").value.trim();
   const el=document.getElementById("my-sub-results"); el.innerHTML="A procurar…";
@@ -503,7 +571,11 @@ async function lookupMySubscription(){
     if(!data?.length){el.innerHTML='<div class="msg err">Não encontrei nenhuma assinatura com estes dados.</div>';return}
     const s=data[0],remaining=Math.max(0,(s.total_services||0)-(s.used_services||0));
     const expiry=new Date(s.end_date+"T00:00:00").toLocaleDateString("pt-PT");
-    el.innerHTML=`<div class="summary-row"><span>Plano</span><span>${escapeHtml(s.service_name?.split("|")[0].trim()||"")}</span></div><div class="summary-row"><span>Serviços usados</span><span>${s.used_services} de ${s.total_services}</span></div><div class="summary-row"><span>Por usar</span><span>${remaining}</span></div><div class="summary-row"><span>Validade</span><span>${expiry}</span></div>`;
+    state.verifiedSubscriberPhone=phone;state.subscriberStartDate=s.start_date||toLocalDateStr(new Date());state.subscriberEndDate=s.end_date||null;
+    state.confirmedNonSubscriber=false;
+    refreshDayStripAvailability();
+    el.innerHTML=`<div class="summary-row"><span>Plano</span><span>${escapeHtml(s.service_name?.split("|")[0].trim()||"")}</span></div><div class="summary-row"><span>Serviços usados</span><span>${s.used_services} de ${s.total_services}</span></div><div class="summary-row"><span>Por usar</span><span>${remaining}</span></div><div class="summary-row"><span>Validade</span><span>${expiry}</span></div><div class="msg ok">Conta verificada. As datas bloqueadas para assinantes foram removidas das opções.</div><button class="btn ghost" type="button" onclick="clearSubscriberVerification()">Limpar verificação</button>`;
+    if(state.selectedDate&&isSubscriberDateRestricted(state.selectedDate)){state.selectedSlot=null;renderSlots()}
   }catch(e){console.error(e);el.innerHTML='<div class="msg err">Erro ao consultar a assinatura. Tenta novamente.</div>'}
 }
 
@@ -531,6 +603,8 @@ async function lookupMyBookings(){
       async function renderReschedule(){
         selected=null;save.disabled=true;slotsEl.innerHTML='<div class="center">A verificar horários…</div>';msgEl.innerHTML="";
         const date=dateInput.value;if(!date)return;
+        try{await refreshDateRules()}catch(e){slotsEl.innerHTML='<div class="msg err">Não foi possível verificar datas encerradas. Tenta novamente.</div>';return}
+        if(isDateClosed(date,appt.barber_id)||(appt.subscription_id&&isSubscriberDateRestricted(date))){slotsEl.innerHTML='<div class="msg err">Esta data não está disponível para esta marcação.</div>';return}
         const dow=new Date(date+"T00:00:00").getDay(),hours=state.hours.find(h=>Number(h.day_of_week)===dow);
         if(!hours||hours.is_closed){slotsEl.innerHTML='<div class="msg err">Fechado neste dia.</div>';return}
         const barberId=appt.barber_id||state.barbers.find(b=>String(b.name||"").trim().toLowerCase()===String(appt.barber_name||"").trim().toLowerCase())?.id;
@@ -630,18 +704,26 @@ function renderBarbers(){
     el.appendChild(card);
   });
 }
-function selectBarber(id,card){state.selectedBarber=id;state.selectedSlot=null;document.querySelectorAll("#barbers-list .card").forEach(x=>x.classList.remove("selected"));card.classList.add("selected");goToStep(3)}
+function selectBarber(id,card){state.selectedBarber=id;state.selectedSlot=null;document.querySelectorAll("#barbers-list .card").forEach(x=>x.classList.remove("selected"));card.classList.add("selected");refreshDayStripAvailability();goToStep(3)}
 
 async function renderSlots(){
   const el=document.getElementById("slots-area");el.innerHTML='<div class="center">A verificar disponibilidade…</div>';
   if(!state.selectedDate||!state.selectedService){el.innerHTML="";return}
+  try{await refreshDateRules()}catch(error){console.error("date rules:",error);el.innerHTML='<div class="msg err">Não foi possível verificar os dias bloqueados. Não marques nesta data; tenta novamente.</div>';return}
+  refreshDayStripAvailability();
+  const dateReason=dateBlockReason(state.selectedDate);
+  if(dateReason){el.innerHTML=`<div class="msg err">${dateReason==="Fechado"?"A barbearia está fechada nesta data.":"Esta data não está disponível para assinantes."} Escolhe outro dia.</div>`;return}
+  if(hasSubscriberDateRestriction(state.selectedDate)&&!state.confirmedNonSubscriber){
+    el.innerHTML='<div class="msg">Esta data está bloqueada para assinantes. Verifica a tua conta para ver as datas disponíveis.</div><div class="nav"><button class="btn ghost" type="button" onclick="openSubscriberVerification()">Sou assinante</button><button class="btn primary" type="button" onclick="continueAsNonSubscriber()">Não tenho assinatura</button></div>';
+    return;
+  }
   const dow=new Date(state.selectedDate+"T00:00:00").getDay(),hours=state.hours.find(h=>Number(h.day_of_week)===dow);
   if(!hours||hours.is_closed){el.innerHTML='<div class="msg err">Fechado neste dia. Escolhe outra data.</div>';return}
   const {data:latestShifts,error:shiftsError}=await sb.from("barber_shifts").select("barber_id,day_of_week,start_time,end_time,is_off").eq("day_of_week",dow);
   if(shiftsError){console.error(shiftsError);el.innerHTML='<div class="msg err">Erro a verificar os turnos dos barbeiros.</div>';return}
   state.barberShifts=state.barberShifts.filter(s=>Number(s.day_of_week)!==dow).concat(latestShifts||[]);
   const candidateIds=state.selectedBarber?[state.selectedBarber]:state.barbers.map(b=>b.id);
-  const ids=candidateIds.filter(id=>{const sh=state.barberShifts.find(s=>s.barber_id===id&&Number(s.day_of_week)===dow);return !sh||!sh.is_off});
+  const ids=candidateIds.filter(id=>{const sh=state.barberShifts.find(s=>s.barber_id===id&&Number(s.day_of_week)===dow);return (!sh||!sh.is_off)&&!isDateClosed(state.selectedDate,id)});
   if(!ids.length){el.innerHTML='<div class="msg err">Sem barbeiros disponíveis neste dia.</div>';return}
   const ds=new Date(state.selectedDate+"T00:00:00"),de=new Date(state.selectedDate+"T23:59:59");
   const {data:busy,error}=await sb.from("public_busy_slots").select("barber_id,start_time,end_time").in("barber_id",ids).gte("start_time",ds.toISOString()).lte("start_time",de.toISOString());
@@ -682,6 +764,10 @@ async function submitBooking(){
   msg.innerHTML="";
   if(!name||!phone){msg.innerHTML='<div class="msg err">Preenche pelo menos o nome e o telemóvel.</div>';return}
   if(!state.selectedSlot||!state.selectedService){msg.innerHTML='<div class="msg err">Seleciona primeiro o serviço e o horário.</div>';return}
+  try{await refreshDateRules(true)}catch(e){msg.innerHTML='<div class="msg err">Não foi possível confirmar os dias bloqueados. Tenta novamente.</div>';return}
+  const reason=dateBlockReason(state.selectedDate,state.selectedSlot.barberId);
+  if(reason){state.selectedSlot=null;msg.innerHTML=`<div class="msg err">${reason==="Fechado"?"A barbearia está fechada nesta data.":"Esta data não está disponível para assinantes."} Escolhe outra data.</div>`;goToStep(3);renderSlots();return}
+  if(state.verifiedSubscriberPhone&&normalizePhone(phone)!==state.verifiedSubscriberPhone){msg.innerHTML='<div class="msg err">O telemóvel tem de corresponder à conta de assinante verificada. Corrige o número ou limpa a verificação.</div>';return}
   btn.disabled=true;btn.textContent="A confirmar…";
   try{
     const {error}=await sb.rpc("book_appointment",{p_service_id:state.selectedService.id,p_barber_id:state.selectedSlot.barberId,p_start_time:state.selectedSlot.start.toISOString(),p_end_time:state.selectedSlot.end.toISOString(),p_client_name:name,p_client_phone:phone,p_client_email:email||null,p_barber_preference:state.selectedBarber?"specific":"any"});
@@ -696,7 +782,13 @@ async function submitBooking(){
     }
     await sendNtfyNotification({clientName:name,clientPhone:phone,serviceName:state.selectedService.name.split("|")[0].trim(),barberName:state.barbers.find(b=>b.id===state.selectedSlot.barberId)?.name||"",startTime:state.selectedSlot.start.toISOString()});
     showSuccess(name,email)
-  }catch(e){console.error(e);msg.innerHTML=`<div class="msg err">Não foi possível confirmar a marcação. Tenta novamente.<br><small>${escapeHtml(e.message||"")}</small></div>`;btn.disabled=false;btn.textContent="Confirmar marcação"}
+  }catch(e){
+    console.error(e);
+    const detail=String(e?.message||"");
+    const blocked=/Assinantes não podem marcar|Agenda fechada/i.test(detail);
+    msg.innerHTML=blocked?'<div class="msg err">Esta data está bloqueada para a tua assinatura ou para a barbearia. Escolhe outra data.</div>':`<div class="msg err">Não foi possível confirmar a marcação. Tenta novamente.<br><small>${escapeHtml(detail)}</small></div>`;
+    btn.disabled=false;btn.textContent="Confirmar marcação"
+  }
 }
 
 function googleCalendarUrl({serviceName,barberName,start,end,clientName,phone}){
@@ -732,12 +824,12 @@ function buildDayStrip(){
   strip.innerHTML="";
   for(let i=0;i<14;i++){
     const d=new Date(today);d.setDate(today.getDate()+i);const value=toLocalDateStr(d),b=document.createElement("button");b.type="button";b.className="day";b.dataset.date=value;
-    b.innerHTML=`<div class="dow">${i===0?"Hoje":i===1?"Amanhã":new Intl.DateTimeFormat("pt-PT",{weekday:"short"}).format(d).replace(".","")}</div><div class="num">${d.getDate()}</div><div class="mon">${new Intl.DateTimeFormat("pt-PT",{month:"short"}).format(d).replace(".","")}</div>`;
+    b.innerHTML=`<div class="dow">${i===0?"Hoje":i===1?"Amanhã":new Intl.DateTimeFormat("pt-PT",{weekday:"short"}).format(d).replace(".","")}</div><div class="num">${d.getDate()}</div><div class="mon">${new Intl.DateTimeFormat("pt-PT",{month:"short"}).format(d).replace(".","")}</div><div class="day-state"></div>`;
     b.onclick=()=>{input.value=value;input.dispatchEvent(new Event("change"));syncDay(value)};strip.appendChild(b)
   }
   function syncDay(v){strip.querySelectorAll(".day").forEach(x=>x.classList.toggle("active",x.dataset.date===v));hint.textContent="Dia escolhido: "+new Date(v+"T00:00:00").toLocaleDateString("pt-PT",{weekday:"long",day:"numeric",month:"long"})}
-  input.onchange=()=>{state.selectedDate=input.value;state.selectedSlot=null;syncDay(input.value);renderSlots()};
-  state.selectedDate=toLocalDateStr(today);input.value=state.selectedDate;syncDay(state.selectedDate)
+  input.onchange=()=>{state.selectedDate=input.value;state.selectedSlot=null;state.confirmedNonSubscriber=false;refreshDayStripAvailability();syncDay(input.value);renderSlots()};
+  state.selectedDate=toLocalDateStr(today);input.value=state.selectedDate;syncDay(state.selectedDate);refreshDayStripAvailability()
 }
 
 async function init(){
@@ -746,14 +838,17 @@ async function init(){
   try{
     /* Serviços, barbeiros, horários e turnos são essenciais para calcular
        a disponibilidade. Se os turnos falharem, o booking fecha com segurança. */
-    const [cat,svc,bar,hrs,shifts]=await Promise.all([
+    const [cat,svc,bar,hrs,shifts,rules]=await Promise.all([
       sb.from("categories").select("name,sort_order,active").eq("active",true).order("sort_order").order("name"),
       sb.from("services").select("*").eq("active",true).order("sort_order").order("name"),
       sb.from("barbers").select("*").eq("active",true),
       sb.from("business_hours").select("*"),
-      sb.from("barber_shifts").select("*")
+      sb.from("barber_shifts").select("*"),
+      sb.rpc("get_public_agenda_date_rules")
     ]);
     if(cat.error)throw cat.error;if(svc.error)throw svc.error;if(bar.error)throw bar.error;if(hrs.error)throw hrs.error;if(shifts.error)throw shifts.error;
+    if(rules.error){console.error("date rules:",rules.error);state.dateRules=[];state.dateRulesLoaded=false;state.dateRulesFetchedAt=0}
+    else{state.dateRules=rules.data||[];state.dateRulesLoaded=true;state.dateRulesFetchedAt=Date.now()}
     state.categories=cat.data||[];
     const visibleCategories=new Set(state.categories.map(category=>category.name));
     state.services=(svc.data||[]).filter(service=>visibleCategories.has(service.category));
