@@ -4787,12 +4787,6 @@ async function confirmBookingModal() {
   const firstStart = new Date(dateStr + 'T' + timeStr + ':00');
 
   // Verificar se é data restrita para assinantes
-  const client = clientDirectoryCache.find(c => c.id === selectedClientId) || {
-    id:selectedClientId,
-    name:bookingState.selectedClientName,
-    phone:bookingState.selectedClientPhone,
-    email:bookingState.selectedClientEmail
-  };
   const clientPhone = String(client.phone || '').trim();
   if (clientPhone && isRestrictedDate(dateStr)) {
     showToast('Não é possível criar marcação para assinantes nesta data (' + dateStr + ').', 'err');
