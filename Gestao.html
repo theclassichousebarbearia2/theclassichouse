@@ -1096,6 +1096,36 @@ button, a, input, select, textarea { touch-action: manipulation; }
       <input type="password" id="login-password">
     </label>
     <div id="login-msg"></div>
+    <!-- Função login definida aqui para garantir disponibilidade antes do botão -->
+    <script>
+    async function login(){
+      const msgEl = document.getElementById('login-msg');
+      msgEl.innerHTML = '';
+      if (!sb) {
+        msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
+        return;
+      }
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const emailValid = validateAdminInput(email, 'email');
+      if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+
+      // Senha mínima 4 caracteres (manter senha padrão de 4 dígitos)
+      if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
+
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+        if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+        currentUserId = data.user.id;
+        await showDashboard();
+      } catch (err) {
+        const msg = err?.message || 'Erro inesperado ao fazer login';
+        msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+        console.error('Login exception:', err);
+      }
+    }
+    </script>
     <button class="btn btn-primary" style="width:100%;" onclick="login()">Entrar</button>
     <p style="margin-top:14px;">
       <a href="#" onclick="toggleForgotPassword(); return false;" style="color:var(--brass); font-size:0.85rem; text-decoration:underline;">Esqueci-me da palavra-passe</a>
@@ -1613,34 +1643,7 @@ const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE
 const NTFY_TOPIC = "theclassichouse-marcacoes-2026";
 let currentUserId = null;
 
-// Função de login movida para mais cedo no script
-async function login(){
-  const msgEl = document.getElementById('login-msg');
-  msgEl.innerHTML = '';
-  if (!sb) {
-    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
-    return;
-  }
-  const email = document.getElementById('login-email').value.trim();
-  const password = document.getElementById('login-password').value;
-  const emailValid = validateAdminInput(email, 'email');
-  if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
-
-  // Senha mínima 4 caracteres (manter senha padrão de 4 dígitos)
-  if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
-
-  try {
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
-    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
-    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
-    currentUserId = data.user.id;
-    await showDashboard();
-  } catch (err) {
-    const msg = err?.message || 'Erro inesperado ao fazer login';
-    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
-    console.error('Login exception:', err);
-  }
-}
+// Função de login movida para mais cedo no script - removida (versão duplicada agora está na linha 1101)
 let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
