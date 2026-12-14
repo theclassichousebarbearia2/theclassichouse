@@ -774,13 +774,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .cal-scroll { max-height:calc(100dvh - 220px); min-height: min(480px, 62dvh); overflow-x:auto; overscroll-behavior:contain; }
   .cal-grid { min-width:100%; }
   .cal-header-row,.cal-body-row { grid-template-columns:48px repeat(var(--n-barbers,2),minmax(125px,1fr)); }
-  .cal-appt { left:4px; right:4px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; }
+  .cal-appt { left:2px; right:2px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; min-height:44px; }
   .cal-appt strong { font-size:.72rem; }
   .cal-appt .tag { font-size:.61rem; }
   .cal-barber-header { padding:13px 6px; font-size:.72rem; }
   .subscription-row { gap:10px; padding:16px 10px; }
   .subscription-usage { white-space:normal; text-align:right; }
   .modal-sheet { max-height:calc(100dvh - 24px - env(safe-area-inset-top)); padding:18px; }
+  /* Espaços maiores entre células do calendário em iPhone */
+  .cal-column { padding:4px; }
 }
 
 /* ---------- Elementos mobile (ocultos em desktop) ---------- */
@@ -1032,13 +1034,15 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .cal-scroll { max-height:calc(100dvh - 220px); min-height: min(480px, 62dvh); overflow-x:auto; overscroll-behavior:contain; }
   .cal-grid { min-width:100%; }
   .cal-header-row,.cal-body-row { grid-template-columns:48px repeat(var(--n-barbers,2),minmax(125px,1fr)); }
-  .cal-appt { left:4px; right:4px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; }
+  .cal-appt { left:2px; right:2px; padding:7px 7px; border-radius:8px; font-size:.68rem; line-height:1.35; min-height:44px; }
   .cal-appt strong { font-size:.72rem; }
   .cal-appt .tag { font-size:.61rem; }
   .cal-barber-header { padding:13px 6px; font-size:.72rem; }
   .subscription-row { gap:10px; padding:16px 10px; }
   .subscription-usage { white-space:normal; text-align:right; }
   .modal-sheet { max-height:calc(100dvh - 24px - env(safe-area-inset-top)); padding:18px; }
+  /* Espaços maiores entre células do calendário em iPhone */
+  .cal-column { padding:4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
@@ -1988,10 +1992,22 @@ function formatDurationMinutes(totalMinutes){
 //Datas em que assinantes não podem fazer marcações (ex: 24 e 31 de dezembro)
 const restrictedDatesForSubscribers = ['12-24', '12-31']; // formato MM-DD
 
+// Datas em que a agenda está fechada (fechada por dia específico)
+const closedDatesCache = new Map(); // fullDateStr -> { day_of_week, barberId }
+
 function isRestrictedDate(dateStr){
   if (!dateStr) return false;
   const monthDay = dateStr.slice(5); // pega 'MM-DD' de 'YYYY-MM-DD'
   return restrictedDatesForSubscribers.includes(monthDay);
+}
+
+function isDateClosed(dateStr){
+  // Verifica se a data específica foi fechada (ex: 2024-12-24)
+  const cached = closedDatesCache.get(dateStr);
+  if (cached) return true;
+  // Fallback: verificar day_of_week se não houver cache específico
+  // Isso mantém compatibilidade com o sistema existente
+  return false;
 }
 
 function openNewAppointmentFromOverview(){
@@ -2687,14 +2703,11 @@ async function closeAgendaForDate(){
       console.warn('Não foi possível guardar data fechada no localStorage.', e);
     }
 
-    // Remover marcações existentes nesse dia (opcional - ou manter e só bloquear novas)
-    // Aqui vamos apenas bloquear novas marcas, mas manter as existentes
-    // Se quiser remover marcas, desscomente abaixo:
-    /*
+    // Remover marcações existentes nesse dia para o barbeiro selecionado (se houver)
+    // Isto garante que ao fechar a agenda, as marcas antigas também sejam removidas
     if (targetBarberId) {
       await sb.from('appointments').delete().eq('barber_id', targetBarberId).gte('start_time', dateStr+'T00:00:00').lte('start_time', dateStr+'T23:59:59.999');
     }
-    */
 
     toggleCloseDatePanel();
     showToast('Agenda fechada para ' + dateStr + '.');
@@ -3055,6 +3068,10 @@ async function loadAgenda(dateStr, transitionDir = 0, force=false){
       }
       openBookingFromCalendar(barberId, dateStr, clickedMin);
     });
+    // Melhorar toque em iPhone: aumentar área sensível e prevenir zoom
+    col.style.touchAction = 'manipulation';
+    col.setAttribute('role', 'button');
+    col.setAttribute('aria-label', 'Selecionar horário para ' + (col.dataset.barberName || 'barbeiro'));
   });
 
   const columnsByBarber = new Map(
@@ -3508,9 +3525,14 @@ async function submitManualAppointment(){
     phone:document.getElementById('manual-phone').value
   };
   const clientPhone = String(client.phone || '').trim();
-  if (clientPhone && isRestrictedDate(dateStr)) {
-    msgEl.innerHTML = '<div class="msg err">Não é possível criar marcação para assinantes nesta data (' + dateStr + ').</div>';
-    return;
+  if (clientPhone) {
+    const isSubscriberRestricted = isRestrictedDate(dateStr);
+    const isDateClosed_ = isDateClosed(dateStr);
+    if (isSubscriberRestricted || isDateClosed_) {
+      const reason = isSubscriberRestricted ? 'data restritta' : isDateClosed_ ? 'agenda fechada' : '';
+      msgEl.innerHTML = `<div class="msg err">Não é possível criar marcação para assinantes nesta data (${dateStr}) ${reason}.</div>`;
+      return;
+    }
   }
 
   manualSubmitBusy = true;
@@ -4135,12 +4157,13 @@ async function deleteSubscription(subscriptionId){
   }
 
   // Recarregar dados da lista de assinantes para refletir a remoção
+  // Force refresh by resetting the cache timestamp
   subscriptionsLoadedAt = 0;
   await loadSubscriptions(true);
 
-  // Atualizar lista local
-  hideSubscriptionFromList(subscriptionId); // compatibilidade com versões anteriores abertas neste navegador
+  // Atualizar lista local - remover da array local e esconder da lista visual
   subscriptionsData = subscriptionsData.filter(sub => String(sub.id) !== String(subscriptionId));
+  hideSubscriptionFromList(subscriptionId); // compatibilidade com versões anteriores abertas neste navegador
   subscriptionsLoadedAt = Date.now();
   closeSubscriptionDetail();
   renderSubscriptionsList();
