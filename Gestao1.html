@@ -1096,36 +1096,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
       <input type="password" id="login-password">
     </label>
     <div id="login-msg"></div>
-    <!-- Função login definida aqui para garantir disponibilidade antes do botão -->
-    <script>
-    async function login(){
-      const msgEl = document.getElementById('login-msg');
-      msgEl.innerHTML = '';
-      if (!sb) {
-        msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
-        return;
-      }
-      const email = document.getElementById('login-email').value.trim();
-      const password = document.getElementById('login-password').value;
-      const emailValid = validateAdminInput(email, 'email');
-      if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
-
-      // Senha mínima 4 caracteres (manter senha padrão de 4 dígitos)
-      if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
-
-      try {
-        const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
-        if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
-        currentUserId = data.user.id;
-        await showDashboard();
-      } catch (err) {
-        const msg = err?.message || 'Erro inesperado ao fazer login';
-        msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
-        console.error('Login exception:', err);
-      }
-    }
-    </script>
     <button class="btn btn-primary" style="width:100%;" onclick="login()">Entrar</button>
     <p style="margin-top:14px;">
       <a href="#" onclick="toggleForgotPassword(); return false;" style="color:var(--brass); font-size:0.85rem; text-decoration:underline;">Esqueci-me da palavra-passe</a>
@@ -1640,11 +1610,33 @@ button, a, input, select, textarea { touch-action: manipulation; }
 const SUPABASE_URL = "https://kjhaphbaoxwxyankdkmk.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqaGFwaGJhb3h3eHlhbmtka21rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxOTI2ODIsImV4cCI6MjA5OTc2ODY4Mn0.IIHToQLp68HRHf7uOUblWd0YtiLRnLmsE35RVU-Cq14";
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-window.sb = sb; // Tornar sb global para acesso pelo login function
 const NTFY_TOPIC = "theclassichouse-marcacoes-2026";
 let currentUserId = null;
 
-// Função de login movida para mais cedo no script - removida (versão duplicada agora está na linha 1101)
+async function login(){
+  const msgEl = document.getElementById('login-msg');
+  msgEl.innerHTML = '';
+  if (!sb) {
+    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
+    return;
+  }
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const emailValid = validateAdminInput(email, 'email');
+  if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+  if (password.length < 4) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 4 caracteres.</div>`; return; }
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+    currentUserId = data.user.id;
+    await showDashboard();
+  } catch (err) {
+    const msg = err?.message || 'Erro inesperado ao fazer login';
+    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+    console.error('Login exception:', err);
+  }
+}
 let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
@@ -2537,7 +2529,6 @@ function renderCloseDatePanel(){
         <button type="button" class="btn btn-primary" onclick="closeAgendaForDate()">Fechar Agenda</button>
       </div>
     </div>`;
-  }
 }
 
 // Gerenciar datas restritas para assinantes
