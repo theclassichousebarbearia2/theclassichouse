@@ -1602,6 +1602,35 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 const NTFY_TOPIC = "theclassichouse-marcacoes-2026";
 let currentUserId = null;
+
+// Função de login movida para mais cedo no script
+async function login(){
+  const msgEl = document.getElementById('login-msg');
+  msgEl.innerHTML = '';
+  if (!sb) {
+    msgEl.innerHTML = `<div class="msg err">Não foi possível ligar ao serviço de dados. Verifica a ligação à internet e tenta novamente.</div>`;
+    return;
+  }
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const emailValid = validateAdminInput(email, 'email');
+  if (!emailValid.valid) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(emailValid.message)}</div>`; return; }
+
+  // Senha mínima 6 caracteres
+  if (password.length < 6) { msgEl.innerHTML = `<div class="msg err">A palavra-passe deve ter pelo menos 6 caracteres.</div>`; return; }
+
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { msgEl.innerHTML = `<div class="msg err">${escapeHtml(error.message)}</div>`; console.error('Login error:', error); return; }
+    if (!data?.user) { msgEl.innerHTML = `<div class="msg err">Resposta inválida do servidor.</div>`; console.error('Login: no user data'); return; }
+    currentUserId = data.user.id;
+    await showDashboard();
+  } catch (err) {
+    const msg = err?.message || 'Erro inesperado ao fazer login';
+    msgEl.innerHTML = `<div class="msg err">${escapeHtml(msg)}</div>`;
+    console.error('Login exception:', err);
+  }
+}
 let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
