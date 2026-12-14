@@ -4403,24 +4403,24 @@ async function submitNewClientFromPicker(){
     await ensureClientDirectory();
     const normalizedName = normalizeSearchText(name);
     const normalizedEmail = email.toLowerCase();
-    let client = phone ? clientDirectoryCache.find(c => normalizePhone(c.phone) === phone) : null;
-    if (!client && normalizedEmail) {
-      client = clientDirectoryCache.find(c =>
+    let foundClient = phone ? clientDirectoryCache.find(c => normalizePhone(c.phone) === phone) : null;
+    if (!foundClient && normalizedEmail) {
+      foundClient = clientDirectoryCache.find(c =>
         normalizeSearchText(c.name || '') === normalizedName &&
         String(c.email || '').trim().toLowerCase() === normalizedEmail
       );
     }
-    if (!client && !phone) {
+    if (!foundClient && !phone) {
       const sameNameWithoutPhone = clientDirectoryCache.filter(c =>
         !normalizePhone(c.phone || '') && normalizeSearchText(c.name || '') === normalizedName
       );
-      if (sameNameWithoutPhone.length > 0) client = sameNameWithoutPhone[0];
+      if (sameNameWithoutPhone.length > 0) foundClient = sameNameWithoutPhone[0];
     }
-    if (!client) {
+    if (!foundClient) {
       const { data, error } = await sb.from('clients').insert({ name, phone: phone || null, email: email || null }).select('id,name,phone,email,created_at').single();
       if (error) throw error;
-      client = data;
-      clientDirectoryCache.push(client);
+      foundClient = data;
+      clientDirectoryCache.push(foundClient);
       clientDirectoryCache.sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'pt'));
       clientDirectoryFetchedAt = Date.now();
       clientVisitCountsFetchedAt = 0;
@@ -4429,7 +4429,7 @@ async function submitNewClientFromPicker(){
       showToast('Cliente existente selecionado; não foi criado um duplicado.');
     }
     cancelNewClientFromPicker();
-    chooseClientFromDirectory(client.id);
+    chooseClientFromDirectory(foundClient?.id);
   } catch (error) {
     console.error(error);
     msgEl.innerHTML = `<div class="msg err">${escapeHtml(error?.message || 'Não foi possível guardar o cliente.')}</div>`;
