@@ -1726,10 +1726,13 @@ if(sb) {
 
       // Pequeno delay para garantir que o DOM está pronto antes de mostrar dashboard
       setTimeout(() => {
-        if(currentUserId && !document.getElementById('login-view')?.classList.contains('hidden')) {
+        // Com uma sessão existente, o login já está oculto e o dashboard visível.
+        // A condição anterior estava invertida e impedia a inicialização ao reabrir/atualizar a página.
+        const loginIsHidden = document.getElementById('login-view')?.classList.contains('hidden');
+        const resetViewIsHidden = document.getElementById('reset-password-view')?.classList.contains('hidden');
+        if(currentUserId && loginIsHidden && resetViewIsHidden) {
           showDashboard().catch(err => {
             console.error('showDashboard failed after auth change:', err);
-            // Forçar login view to show again on error
             document.getElementById('login-view')?.classList.remove('hidden');
             document.getElementById('dashboard-view')?.classList.add('hidden');
           });
