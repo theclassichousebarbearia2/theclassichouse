@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" as="script" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* ==========================================================
@@ -1698,7 +1699,7 @@ let dashboardCoreLoaded = false;
 let dashboardLoadPromise = null;
 let dashboardCoreRefreshPromise = null;
 const CORE_CACHE_KEY = 'tch-admin-core-v3';
-const CORE_CACHE_TTL_MS = 2 * 60 * 1000;
+const CORE_CACHE_TTL_MS = 15 * 60 * 1000;
 
 // Uma única inicialização por sessão. Evita chamadas duplicadas e listeners repetidos.
 if(sb) {
