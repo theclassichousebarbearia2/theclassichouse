@@ -1745,7 +1745,7 @@ if(sb) {
 }
 
 const CAL_START_HOUR = 8;
-const CAL_END_HOUR = 20;
+const CAL_END_HOUR = 21;
 let calZoom = window.matchMedia('(max-width:760px)').matches ? 1.25 : 1;
 
 
@@ -2468,12 +2468,14 @@ function workingWindowForBarber(barberId, dateStr){
 
   let startMin = timeStrToMinutes(hoursRow.open_time);
   let endMin = timeStrToMinutes(hoursRow.close_time);
-  const shift = barberShifts.find(s => s.barber_id === barberId && s.day_of_week === dow);
+  const shift = barberShifts.find(s => String(s.barber_id) === String(barberId) && s.day_of_week === dow);
 
   if (shift) {
     if (shift.is_off) return null;
-    if (shift.start_time) startMin = Math.max(startMin, timeStrToMinutes(shift.start_time));
-    if (shift.end_time) endMin = Math.min(endMin, timeStrToMinutes(shift.end_time));
+    // O turno individual pode prolongar o atendimento para além do horário-base
+    // da barbearia (por exemplo, até às 20:30).
+    if (shift.start_time) startMin = timeStrToMinutes(shift.start_time);
+    if (shift.end_time) endMin = timeStrToMinutes(shift.end_time);
   }
 
   if (startMin >= endMin) return null;
